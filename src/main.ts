@@ -1,7 +1,8 @@
 import "./style.css";
-import { MAX_CELLS, diffTokens } from "./diff/diff";
-import { type TokenUnit, tokenize } from "./diff/tokenize";
-import { renderDiff } from "./ui/renderDiff";
+import { MAX_CELLS } from "./diff/diff";
+import { diffText } from "./diff/diffText";
+import type { TokenUnit } from "./diff/tokenize";
+import { renderCharDiff, renderLineDiff } from "./ui/renderDiff";
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -14,6 +15,7 @@ const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const unitInputs =
   document.querySelectorAll<HTMLInputElement>('input[name="unit"]');
 const summary = requireElement<HTMLParagraphElement>("#summary");
+const note = requireElement<HTMLParagraphElement>("#note");
 const error = requireElement<HTMLParagraphElement>("#error");
 const output = requireElement<HTMLDivElement>("#output");
 
@@ -29,10 +31,7 @@ function selectedUnit(): TokenUnit {
 function update(): void {
   const unit = selectedUnit();
   // 表の上限が 4,000,000 セルなので、入力のたびに同期で計算しても画面が止まるほどにはならない
-  const result = diffTokens(
-    tokenize(textA.value, unit),
-    tokenize(textB.value, unit),
-  );
+  const result = diffText(textA.value, textB.value, unit);
 
   if (!result.ok) {
     const hint =
@@ -42,6 +41,7 @@ function update(): void {
     error.textContent = `入力が長すぎるため計算できません（比べる表が ${numberFormat.format(result.cellCount)} マスになり、上限の ${numberFormat.format(MAX_CELLS)} マスを超えています）。${hint}`;
     error.hidden = false;
     summary.textContent = "";
+    note.hidden = true;
     output.replaceChildren();
     output.hidden = true;
     return;
@@ -49,9 +49,14 @@ function update(): void {
 
   const { distance, counts } = result.summary;
   summary.textContent = `距離 ${distance}　一致 ${counts.match}・置換 ${counts.substitute}・削除 ${counts.delete}・挿入 ${counts.insert}`;
+  note.hidden = result.lineDetails?.status !== "tooLarge";
   error.hidden = true;
   output.hidden = false;
-  output.replaceChildren(renderDiff(result.ops, unit));
+  output.replaceChildren(
+    result.lineDetails === null
+      ? renderCharDiff(result.ops)
+      : renderLineDiff(result.ops, result.lineDetails),
+  );
 }
 
 textA.addEventListener("input", update);
