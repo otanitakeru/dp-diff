@@ -23,75 +23,12 @@ export interface Row {
   b: RowSide | null;
 }
 
-/** 文字単位で改行が一致・不一致になった所を、目に見える記号で示す */
-const NEWLINE_MARK = "↵";
-
 /**
- * 文字単位の差分を、左右2列の行に分ける。
- * 一致した改行で A と B の行をそろえ、その間で行数が違うときは、足りない側を空けて並べる
+ * 行どうしの差分を、左右2列の行に分ける。一致は左右、削除は左だけ、挿入は右だけ、置換は同じ行に置く。
+ * 削除と挿入を同じ行に詰めないのは、DP が対応づけていない行どうしを対応しているように見せないため。
+ * 置換になった行は、行の中を比べてあれば、変わった文字だけを区切る
  */
-export function rowsFromCharOps(ops: readonly DiffOp[]): Row[] {
-  const rows: Row[] = [];
-  const numbers = { a: 1, b: 1 };
-  let aLines: Segment[][] = [[]];
-  let bLines: Segment[][] = [[]];
-
-  const flush = () => {
-    for (let i = 0; i < Math.max(aLines.length, bLines.length); i++) {
-      const a = aLines[i];
-      const b = bLines[i];
-      rows.push({
-        a: a ? toSide(numbers.a++, a) : null,
-        b: b ? toSide(numbers.b++, b) : null,
-      });
-    }
-    aLines = [[]];
-    bLines = [[]];
-  };
-
-  /** 片側に1文字足す。一致しなかった改行は記号を付けて、その側だけ次の行に移る */
-  const add = (lines: Segment[][], kind: SegmentKind, char: string) => {
-    if (char === "\n") {
-      appendSegment(lines[lines.length - 1]!, { kind, text: NEWLINE_MARK });
-      lines.push([]);
-    } else {
-      appendSegment(lines[lines.length - 1]!, { kind, text: char });
-    }
-  };
-
-  for (const op of ops) {
-    switch (op.kind) {
-      case "match":
-        if (op.a === "\n") flush();
-        else {
-          add(aLines, "match", op.a);
-          add(bLines, "match", op.b);
-        }
-        break;
-      case "delete":
-        add(aLines, "delete", op.a);
-        break;
-      case "insert":
-        add(bLines, "insert", op.b);
-        break;
-      case "substitute":
-        add(aLines, "substitute-a", op.a);
-        add(bLines, "substitute-b", op.b);
-        break;
-    }
-  }
-  // 末尾の改行のあとの空の行は出さない（行単位のトークンの決まりと同じ見え方にするため）
-  if (aLines[aLines.length - 1]!.length === 0) aLines.pop();
-  if (bLines[bLines.length - 1]!.length === 0) bLines.pop();
-  flush();
-  return rows;
-}
-
-/** 行単位の差分を、左右2列の行に分ける。置換になった行は、比べてあれば行の中も区切る */
-export function rowsFromLineOps(
-  ops: readonly DiffOp[],
-  details: LineDetails,
-): Row[] {
+export function buildRows(ops: readonly DiffOp[], details: LineDetails): Row[] {
   const numbers = { a: 1, b: 1 };
   return ops.map((op, opIndex): Row => {
     switch (op.kind) {
@@ -115,19 +52,22 @@ export function rowsFromLineOps(
           details.status === "compared"
             ? details.byOpIndex.get(opIndex)
             : undefined;
+        // 片側に変わった文字がなくても（文字を足しただけなど）、行としては書き換わったので両側を変わった行にする
         return {
-          a: toSide(
-            numbers.a++,
-            inner
+          a: {
+            lineNumber: numbers.a++,
+            segments: inner
               ? sideSegments(inner, "a")
               : [{ kind: "substitute-a", text: op.a }],
-          ),
-          b: toSide(
-            numbers.b++,
-            inner
+            changed: true,
+          },
+          b: {
+            lineNumber: numbers.b++,
+            segments: inner
               ? sideSegments(inner, "b")
               : [{ kind: "substitute-b", text: op.b }],
-          ),
+            changed: true,
+          },
         };
       }
     }

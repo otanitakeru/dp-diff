@@ -91,24 +91,9 @@ body {
   resize: vertical;
 }
 
-.field textarea:focus-visible,
-.unit input:focus-visible {
+.field textarea:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;
-}
-
-.unit {
-  display: flex;
-  gap: var(--space-m);
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.unit legend {
-  float: left;
-  margin-right: var(--space-s);
-  color: var(--color-text-muted);
 }
 
 .result {
