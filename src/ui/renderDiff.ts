@@ -1,4 +1,3 @@
-import type { DiffSummary, OpKind } from "../diff/diff";
 import type { Row, RowSide, SegmentKind } from "./diffRows";
 
 const SEGMENT_CLASS_NAMES: Record<SegmentKind, string | null> = {
@@ -8,43 +7,6 @@ const SEGMENT_CLASS_NAMES: Record<SegmentKind, string | null> = {
   "substitute-a": "op-substitute-a",
   "substitute-b": "op-substitute-b",
 };
-
-/** 集計の並びと見出し。見出しは操作の色で示し、凡例を兼ねる */
-const STAT_ITEMS: { kind: OpKind; label: string; className: string | null }[] =
-  [
-    { kind: "match", label: "一致", className: null },
-    { kind: "substitute", label: "置換", className: "op-substitute" },
-    { kind: "delete", label: "削除", className: "op-delete" },
-    { kind: "insert", label: "挿入", className: "op-insert" },
-  ];
-
-/** 距離と操作ごとの数を、項目ごとに分けて並べる */
-export function renderStats(summary: DiffSummary): DocumentFragment {
-  const fragment = document.createDocumentFragment();
-  fragment.append(stat("距離", null, summary.distance));
-  for (const { kind, label, className } of STAT_ITEMS) {
-    fragment.append(stat(label, className, summary.counts[kind]));
-  }
-  return fragment;
-}
-
-function stat(
-  label: string,
-  className: string | null,
-  value: number,
-): HTMLElement {
-  const item = document.createElement("div");
-  item.className = "stat";
-  const term = document.createElement("dt");
-  const labelText = document.createElement("span");
-  if (className) labelText.className = className;
-  labelText.textContent = label;
-  term.append(labelText);
-  const description = document.createElement("dd");
-  description.textContent = String(value);
-  item.append(term, description);
-  return item;
-}
 
 /**
  * 差分を、左に A・右に B を並べた表にする。変わった行には A 側に「-」、B 側に「+」を付ける。

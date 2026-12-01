@@ -7,21 +7,46 @@
   </head>
   <body>
     <main class="app">
-      <h1>DP Diff</h1>
+      <header class="intro">
+        <h1>DP Diff</h1>
+        <p>
+          2つの文章を1行に1文ずつ入力し、「差分を表示」を押すと、違う所を色分けして並べます。
+        </p>
+      </header>
 
       <div class="inputs">
         <div class="field">
           <label for="text-a">A（比べる元）</label>
-          <textarea id="text-a" spellcheck="false"></textarea>
+          <textarea
+            id="text-a"
+            spellcheck="false"
+            placeholder="例: 明日は雨です。"
+          ></textarea>
         </div>
         <div class="field">
           <label for="text-b">B（比べる先）</label>
-          <textarea id="text-b" spellcheck="false"></textarea>
+          <textarea
+            id="text-b"
+            spellcheck="false"
+            placeholder="例: 明日は雪です。"
+          ></textarea>
         </div>
       </div>
 
-      <section class="result" aria-label="差分">
-        <dl class="stats" id="stats"></dl>
+      <div class="actions">
+        <button type="button" class="compare" id="compare">差分を表示</button>
+      </div>
+
+      <section class="result" id="result" aria-label="差分" hidden>
+        <ul class="legend" aria-label="色の見方">
+          <li><span class="op-delete">A だけにある</span></li>
+          <li><span class="op-insert">B だけにある</span></li>
+          <li>
+            <span class="op-substitute-a">書き換え前</span>
+            →
+            <span class="op-substitute-b">書き換え後</span>
+          </li>
+        </ul>
         <p class="error" id="error" role="alert" hidden></p>
         <div class="output" id="output"></div>
       </section>

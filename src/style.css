@@ -6,6 +6,11 @@
   --color-surface: #f6f8fa;
   --color-border: #d1d9e0;
   --color-focus: #0969da;
+  --color-action: #0969da;
+  --color-action-hover: #0550ae;
+  /* 押せない間も「計算中…」が読めるよう、白い文字との対比を 4.5:1 以上にする */
+  --color-action-disabled: #59636e;
+  --color-on-action: #ffffff;
   --color-error: #b42318;
 
   /* 操作の色は赤と緑だけで分けない（色覚の多様性のため）。形（取り消し線・下線・記号）も併用する */
@@ -59,9 +64,19 @@ body {
   gap: var(--space-l);
 }
 
-.app h1 {
+.intro {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.intro h1 {
   margin: 0;
   font-size: var(--font-size-l);
+}
+
+.intro p {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 
 .inputs {
@@ -82,7 +97,8 @@ body {
 
 .field textarea {
   width: 100%;
-  min-height: 10rem;
+  /* 1行1文を十数行並べても、スクロールせずに見渡せる高さ */
+  min-height: 22rem;
   padding: var(--space-s);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -96,34 +112,56 @@ body {
   outline-offset: 1px;
 }
 
+.actions {
+  display: flex;
+  justify-content: center;
+}
+
+.compare {
+  padding: var(--space-s) var(--space-l);
+  border: none;
+  border-radius: var(--radius);
+  background: var(--color-action);
+  color: var(--color-on-action);
+  font-family: var(--font-body);
+  font-size: var(--font-size-m);
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.compare:hover:not(:disabled) {
+  background: var(--color-action-hover);
+}
+
+.compare:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.compare:disabled {
+  background: var(--color-action-disabled);
+  cursor: progress;
+}
+
 .result {
   display: grid;
   gap: var(--space-s);
 }
 
-/* 集計。項目ごとに見出しと数を縦に組み、横に並べる */
-.stats {
+/* display を指定した要素では、hidden 属性だけでは消えないため */
+.result[hidden] {
+  display: none;
+}
+
+/* 色の見方。差分の表と同じクラスで示す */
+.legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-l);
+  gap: var(--space-m);
   margin: 0;
-}
-
-.stat {
-  display: grid;
-  gap: var(--space-xs);
-}
-
-.stat dt {
+  padding: 0;
+  list-style: none;
   font-size: var(--font-size-s);
-  color: var(--color-text-muted);
-}
-
-.stat dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-l);
-  line-height: 1;
 }
 
 .error {
@@ -199,7 +237,7 @@ body {
   background: var(--color-row-blank);
 }
 
-/* 操作ごとの表示。差分の表でも集計の見出しでも同じクラスを使う */
+/* 操作ごとの表示。差分の表でも色の見方でも同じクラスを使う */
 .op-delete {
   background: var(--color-delete-bg);
   color: var(--color-delete-text);
@@ -212,7 +250,6 @@ body {
   text-decoration: underline;
 }
 
-.op-substitute,
 .op-substitute-a,
 .op-substitute-b {
   background: var(--color-substitute-bg);
