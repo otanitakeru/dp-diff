@@ -18,8 +18,6 @@
   --color-delete-text: #7a3b00;
   --color-insert-bg: #cfe6fb;
   --color-insert-text: #0b3d6b;
-  --color-substitute-bg: #f1d6ea;
-  --color-substitute-text: #6b1f55;
 
   /* 変わった行の地の色。行の中の変わった文字（上の色）が目立つよう、それより薄くする */
   --color-row-changed-a: #fff5ea;
@@ -254,20 +252,6 @@ body {
 .op-insert {
   background: var(--color-insert-bg);
   color: var(--color-insert-text);
-  text-decoration: underline;
-}
-
-.op-substitute-a,
-.op-substitute-b {
-  background: var(--color-substitute-bg);
-  color: var(--color-substitute-text);
-}
-
-.op-substitute-a {
-  text-decoration: line-through;
-}
-
-.op-substitute-b {
   text-decoration: underline;
 }
 

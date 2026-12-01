@@ -1,13 +1,12 @@
 import { type Step, type StepCosts, align } from "./align";
 
-/** 文字の操作のうち、一致以外のコスト。一致は常に 0 */
+/** 文字の削除・挿入のコスト。一致は常に 0 で、文字の置換はない */
 export interface Costs {
-  substitute: number;
   delete: number;
   insert: number;
 }
 
-export const DEFAULT_COSTS: Costs = { substitute: 1, delete: 1, insert: 1 };
+export const DEFAULT_COSTS: Costs = { delete: 1, insert: 1 };
 
 /** 計算する DP 表のセル数の上限 */
 export const MAX_CELLS = 4_000_000;
@@ -19,6 +18,9 @@ export type DiffOp =
   | { kind: "delete"; a: string; aIndex: number }
   | { kind: "insert"; b: string; bIndex: number };
 
+/** 文字どうしの比較の操作。文字の置換はないので、一致・削除・挿入だけ */
+export type TokenOp = Exclude<DiffOp, { kind: "substitute" }>;
+
 export type OpKind = DiffOp["kind"];
 
 export interface DiffSummary {
@@ -27,7 +29,7 @@ export interface DiffSummary {
 }
 
 export type DiffResult =
-  | { ok: true; ops: DiffOp[]; summary: DiffSummary }
+  | { ok: true; ops: TokenOp[]; summary: DiffSummary }
   | { ok: false; reason: "tooLarge"; cellCount: number };
 
 /**
@@ -45,7 +47,12 @@ export function diffTokens(
     return { ok: false, reason: "tooLarge", cellCount };
 
   const alignment = align(a.length, b.length, charStepCosts(a, b, costs));
-  const ops = toOps(a, b, alignment.steps);
+  const ops = toOps(a, b, alignment.steps).map((op) => {
+    // 等しくない文字の対角は距離が無限大で選ばれないので、置換は出ない
+    if (op.kind === "substitute")
+      throw new Error("文字どうしの比較で置換が選ばれました");
+    return op;
+  });
   return {
     ok: true,
     ops,
@@ -60,7 +67,8 @@ export function charStepCosts(
   costs: Costs,
 ): StepCosts {
   return {
-    diagonalDistance: (i, j) => (a[i] === b[j] ? 0 : costs.substitute),
+    // 等しくない文字どうしは対応づけない（文字の置換はない）。削除・挿入の経路は常に有限なので、必ずそちらになる
+    diagonalDistance: (i, j) => (a[i] === b[j] ? 0 : Infinity),
     diagonalMatches: (i, j) => (a[i] === b[j] ? 1 : 0),
     deleteDistance: () => costs.delete,
     insertDistance: () => costs.insert,

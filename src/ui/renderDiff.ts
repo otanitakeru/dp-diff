@@ -4,8 +4,6 @@ const SEGMENT_CLASS_NAMES: Record<SegmentKind, string | null> = {
   match: null,
   delete: "op-delete",
   insert: "op-insert",
-  "substitute-a": "op-substitute-a",
-  "substitute-b": "op-substitute-b",
 };
 
 /**

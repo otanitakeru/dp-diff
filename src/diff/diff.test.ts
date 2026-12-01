@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   type Costs,
   DEFAULT_COSTS,
-  type DiffOp,
   MAX_CELLS,
+  type TokenOp,
   diffTokens,
 } from "./diff";
 
@@ -18,13 +18,11 @@ function diffOk(a: string[], b: string[], costs?: Costs) {
 }
 
 /** 操作の列を、種類とトークンだけの短い表記にする */
-function describeOps(ops: DiffOp[]): string[] {
+function describeOps(ops: TokenOp[]): string[] {
   return ops.map((op) => {
     switch (op.kind) {
       case "match":
         return `=${op.a}`;
-      case "substitute":
-        return `${op.a}>${op.b}`;
       case "delete":
         return `-${op.a}`;
       case "insert":
@@ -49,13 +47,10 @@ function bruteForce(
     const cached = memo.get(key);
     if (cached) return cached;
     const candidates: { distance: number; matches: number }[] = [];
-    if (i < a.length && j < b.length) {
+    // 文字の置換はないので、対角に進めるのは等しい文字どうしだけ
+    if (i < a.length && j < b.length && a[i] === b[j]) {
       const rest = best(i + 1, j + 1);
-      const isMatch = a[i] === b[j];
-      candidates.push({
-        distance: rest.distance + (isMatch ? 0 : costs.substitute),
-        matches: rest.matches + (isMatch ? 1 : 0),
-      });
+      candidates.push({ distance: rest.distance, matches: rest.matches + 1 });
     }
     if (i < a.length) {
       const rest = best(i + 1, j);
@@ -105,21 +100,22 @@ describe("diffTokens: docs/algorithm.md の例", () => {
 });
 
 describe("diffTokens: 距離が同じで一致数だけが違う経路", () => {
-  it("置換を重ねるより、一致を多く含む経路を選ぶ", () => {
-    // 一致 x・置換・置換 でも、一致 x・挿入 b・一致 a・削除 b でも距離は 2。一致は 1 と 2
-    const result = diffOk(chars("xab"), chars("xba"));
+  it("削除・挿入のコストが 0 でどの経路も距離 0 なら、一致を最も多く含む経路を選ぶ", () => {
+    // 文字の置換がないので、削除・挿入のどちらかのコストが正なら、距離が最小の経路は一致数も最大になる。
+    // 距離が同じで一致数だけが違う経路は、両方のコストが 0 のときに出る
+    const result = diffOk(chars("xab"), chars("xba"), { delete: 0, insert: 0 });
     expect(describeOps(result.ops)).toEqual(["=x", "+b", "=a", "-b"]);
-    expect(result.summary.distance).toBe(2);
+    expect(result.summary.distance).toBe(0);
     expect(result.summary.counts.match).toBe(2);
   });
 
   it("どの入力でも、すべての経路を調べた最小の距離と最大の一致数に等しい", () => {
     const costSets: Costs[] = [
       DEFAULT_COSTS,
-      { substitute: 2, delete: 1, insert: 1 },
-      { substitute: 3, delete: 1, insert: 1 },
-      { substitute: 1, delete: 2, insert: 3 },
-      { substitute: 0, delete: 1, insert: 1 },
+      { delete: 2, insert: 3 },
+      { delete: 3, insert: 1 },
+      { delete: 0, insert: 1 },
+      { delete: 0, insert: 0 },
     ];
     const strings = allStrings("ab", 4);
     for (const costs of costSets) {
@@ -137,23 +133,11 @@ describe("diffTokens: 距離が同じで一致数だけが違う経路", () => {
 });
 
 describe("diffTokens: 同点のときの選び方", () => {
-  it("置換と 削除+挿入 が同点なら、対角（置換）を選ぶ", () => {
-    const result = diffOk(["a"], ["b"], {
-      substitute: 2,
-      delete: 1,
-      insert: 1,
-    });
-    expect(describeOps(result.ops)).toEqual(["a>b"]);
-  });
-
-  it("削除と挿入が同点なら、右下からたどって削除を先に選ぶ", () => {
-    const result = diffOk(["a"], ["b"], {
-      substitute: 3,
-      delete: 1,
-      insert: 1,
-    });
+  it("等しくない文字は置換にせず、削除と挿入にする。同点なら右下からたどって削除を先に選ぶ", () => {
+    const result = diffOk(["a"], ["b"]);
     // 右下から 削除 a → 挿入 b の順にたどるので、先頭からは 挿入 → 削除 の並びになる
     expect(describeOps(result.ops)).toEqual(["+b", "-a"]);
+    expect(result.summary.counts.substitute).toBe(0);
   });
 });
 
@@ -179,13 +163,11 @@ describe("diffTokens: 出力", () => {
   });
 
   it("集計の距離は、操作のコストの合計に等しい", () => {
-    const costs: Costs = { substitute: 2, delete: 3, insert: 1 };
+    const costs: Costs = { delete: 3, insert: 1 };
     const result = diffOk(chars("abcde"), chars("axcyz"), costs);
     const { counts } = result.summary;
     expect(result.summary.distance).toBe(
-      counts.substitute * costs.substitute +
-        counts.delete * costs.delete +
-        counts.insert * costs.insert,
+      counts.delete * costs.delete + counts.insert * costs.insert,
     );
   });
 
@@ -219,11 +201,11 @@ describe("diffTokens: 大きさの上限とコストの検証", () => {
   });
 
   it("コストが負の数や整数でないときは例外を投げる", () => {
-    expect(() =>
-      diffTokens(["a"], ["b"], { substitute: -1, delete: 1, insert: 1 }),
-    ).toThrow(RangeError);
-    expect(() =>
-      diffTokens(["a"], ["b"], { substitute: 1, delete: 0.5, insert: 1 }),
-    ).toThrow(RangeError);
+    expect(() => diffTokens(["a"], ["b"], { delete: -1, insert: 1 })).toThrow(
+      RangeError,
+    );
+    expect(() => diffTokens(["a"], ["b"], { delete: 0.5, insert: 1 })).toThrow(
+      RangeError,
+    );
   });
 });

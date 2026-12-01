@@ -119,22 +119,17 @@ describe("diffText: docs/algorithm.md の行どうしの例", () => {
       "明日は雨です。>明日は雪です。 -消える文です。",
     );
     expect(result.summary).toEqual({
-      distance: 8,
+      distance: 9,
       counts: { match: 0, substitute: 1, delete: 1, insert: 0 },
     });
   });
 });
 
 describe("diffText: docs/algorithm.md の似ていない行どうしの例", () => {
-  it("似ていない行どうしを置換にせず、似ている行どうしだけを対にする（距離 14）", () => {
-    const result = diffOk(
-      "消える文です。\n最後の行です。",
-      "最後の行でした。\n新しい文。",
-    );
-    expect(describeOps(result.ops)).toBe(
-      "-消える文です。 最後の行です。>最後の行でした。 +新しい文。",
-    );
-    expect(result.summary.distance).toBe(14);
+  it("置換のほうが距離が小さくても（8）、似ていない行どうしは削除と挿入（12）にする", () => {
+    const result = diffOk("消える文です。", "新しい文。");
+    expect(describeOps(result.ops)).toBe("+新しい文。 -消える文です。");
+    expect(result.summary.distance).toBe(12);
   });
 });
 
@@ -145,7 +140,7 @@ describe("diffText: 置換を選べる似かた", () => {
   });
 
   it(`似かたが ${MIN_LINE_SIMILARITY} 未満なら削除と挿入に分ける`, () => {
-    // abc と axy: 一致 1、2 × 1 ÷ 6 ≒ 0.33。置換なら距離 2 だが、選べないので 6
+    // abc と axy: 一致 1、2 × 1 ÷ 6 ≒ 0.33。置換なら距離 4 だが、選べないので 6
     const result = diffOk("abc", "axy");
     expect(describeOps(result.ops)).toBe("+axy -abc");
     expect(result.summary.distance).toBe(6);
@@ -162,12 +157,15 @@ describe("diffText: 行のコスト", () => {
     const result = diffOk("abc\nkitten\nxyz", "abc\nsitting\nxyz");
     expect(describeOps(result.ops)).toBe("=abc kitten>sitting =xyz");
     expect([...result.inner.keys()]).toEqual([1]);
-    expect(describeOps(result.inner.get(1)!)).toBe("k>s =i =t =t e>i =n +g");
-    expect(result.summary.distance).toBe(3);
+    // 行の中に置換はなく、変わった文字は削除と挿入になる
+    expect(describeOps(result.inner.get(1)!)).toBe(
+      "+s -k =i =t =t +i -e =n +g",
+    );
+    expect(result.summary.distance).toBe(5);
   });
 
   it("行の削除・挿入のコストは、行の文字数 × 文字の削除・挿入のコスト", () => {
-    const costs: Costs = { substitute: 5, delete: 2, insert: 3 };
+    const costs: Costs = { delete: 2, insert: 3 };
     expect(diffOk("abc", "", costs).summary.distance).toBe(6);
     expect(diffOk("", "ab", costs).summary.distance).toBe(6);
   });
@@ -199,8 +197,11 @@ describe("diffText: 距離が同じで一致数だけが違う経路", () => {
   it("どの入力でも、行どうしのすべての経路を調べた最小の距離と最大の一致数に等しい", () => {
     const costSets: Costs[] = [
       DEFAULT_COSTS,
-      { substitute: 2, delete: 1, insert: 1 },
-      { substitute: 1, delete: 2, insert: 3 },
+      { delete: 2, insert: 3 },
+      // 削除・挿入のどちらかのコストが正なら、距離が最小の経路は一致数も最大になる。
+      // 距離が同じで一致数だけが違う経路は、両方のコストが 0 のときに出る
+      { delete: 0, insert: 1 },
+      { delete: 0, insert: 0 },
     ];
     // cd は、ほかの空でない行と似かたが 0.5 未満になる組を作るために入れる
     const lists = allLineLists(["", "a", "ab", "ba", "cd"], 3);
