@@ -6,7 +6,7 @@ import {
   MAX_CELLS,
   diffTokens,
 } from "./diff";
-import { diffText } from "./diffText";
+import { MIN_LINE_SIMILARITY, diffText } from "./diffText";
 
 function describeOps(ops: readonly DiffOp[]): string {
   return ops
@@ -67,12 +67,16 @@ function bruteForce(
     if (i === a.length && j === b.length) return { distance: 0, matches: 0 };
     const candidates: { distance: number; matches: number }[] = [];
     if (i < a.length && j < b.length) {
-      const rest = best(i + 1, j + 1);
       const step = pair(a[i]!, b[j]!);
-      candidates.push({
-        distance: rest.distance + step.distance,
-        matches: rest.matches + step.matches,
-      });
+      // 等しくない2行は、似かた（2 × 一致数 ÷ 文字数の和）が 0.5 以上のときだけ置換にできる
+      const length = Array.from(a[i]!).length + Array.from(b[j]!).length;
+      if (a[i] === b[j] || 2 * step.matches >= 0.5 * length) {
+        const rest = best(i + 1, j + 1);
+        candidates.push({
+          distance: rest.distance + step.distance,
+          matches: rest.matches + step.matches,
+        });
+      }
     }
     if (i < a.length) {
       const rest = best(i + 1, j);
@@ -121,16 +125,35 @@ describe("diffText: docs/algorithm.md の行どうしの例", () => {
   });
 });
 
-describe("diffText: docs/algorithm.md の、似ていない行どうしが対になる例", () => {
-  it("上どうし・下どうしを置換で対にする経路（12）を、似ている行を対にする経路（14）より先に選ぶ", () => {
+describe("diffText: docs/algorithm.md の似ていない行どうしの例", () => {
+  it("似ていない行どうしを置換にせず、似ている行どうしだけを対にする（距離 14）", () => {
     const result = diffOk(
       "消える文です。\n最後の行です。",
       "最後の行でした。\n新しい文。",
     );
     expect(describeOps(result.ops)).toBe(
-      "消える文です。>最後の行でした。 最後の行です。>新しい文。",
+      "-消える文です。 最後の行です。>最後の行でした。 +新しい文。",
     );
-    expect(result.summary.distance).toBe(12);
+    expect(result.summary.distance).toBe(14);
+  });
+});
+
+describe("diffText: 置換を選べる似かた", () => {
+  it(`似かたがちょうど ${MIN_LINE_SIMILARITY} なら置換で対にする`, () => {
+    // ab と ac: 一致 1、2 × 1 ÷ 4 = 0.5
+    expect(describeOps(diffOk("ab", "ac").ops)).toBe("ab>ac");
+  });
+
+  it(`似かたが ${MIN_LINE_SIMILARITY} 未満なら削除と挿入に分ける`, () => {
+    // abc と axy: 一致 1、2 × 1 ÷ 6 ≒ 0.33。置換なら距離 2 だが、選べないので 6
+    const result = diffOk("abc", "axy");
+    expect(describeOps(result.ops)).toBe("+axy -abc");
+    expect(result.summary.distance).toBe(6);
+  });
+
+  it("空の行と空でない行は置換にしない", () => {
+    // 削除と挿入の順は、右下からたどって削除を先に選ぶ決まりで決まる
+    expect(describeOps(diffOk("\nx", "a\nx").ops)).toBe("+a - =x");
   });
 });
 
@@ -150,7 +173,7 @@ describe("diffText: 行のコスト", () => {
   });
 
   it("集計の数は行どうしの操作の数", () => {
-    const result = diffOk("a\nb\nc", "a\nB\nc\nd");
+    const result = diffOk("a\nbx\nc", "a\nby\nc\nd");
     expect(result.summary.counts).toEqual({
       match: 2,
       substitute: 1,
@@ -179,7 +202,8 @@ describe("diffText: 距離が同じで一致数だけが違う経路", () => {
       { substitute: 2, delete: 1, insert: 1 },
       { substitute: 1, delete: 2, insert: 3 },
     ];
-    const lists = allLineLists(["", "a", "ab", "ba"], 3);
+    // cd は、ほかの空でない行と似かたが 0.5 未満になる組を作るために入れる
+    const lists = allLineLists(["", "a", "ab", "ba", "cd"], 3);
     for (const costs of costSets) {
       for (const a of lists) {
         for (const b of lists) {

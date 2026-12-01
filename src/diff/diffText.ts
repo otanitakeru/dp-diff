@@ -27,7 +27,8 @@ export type TextDiffResult =
 
 /**
  * 2つのテキストの行どうしを対応づけ、置換になった行の中を文字で比べる。
- * 行の置換のコストは2行の文字の距離にし、似ている行どうしを対にする。決まりは docs/algorithm.md の「行のコスト」
+ * 行の置換のコストは2行の文字の距離にし、似ている行どうしを対にする。似ていない行どうしは置換にしない。
+ * 決まりは docs/algorithm.md の「行のコスト」
  */
 export function diffText(
   a: string,
@@ -48,7 +49,8 @@ export function diffText(
     return { ok: false, reason: "tooLarge", cellCount };
 
   // すべての行の組を先に比べ、行の置換の距離と一致数の表にする。
-  // ここでは距離と一致数だけを使うので、操作の列は作らない（組の数が多いと時間がかかるため）
+  // ここでは距離と一致数だけを使うので、操作の列は作らない（組の数が多いと時間がかかるため）。
+  // 似ていない組は距離を無限大にし、行どうしの DP で対角を選べなくする（削除・挿入の経路は常に有限なので、必ずそちらになる）
   const pairDistance = new Float64Array(linesA.length * linesB.length);
   const pairMatches = new Int32Array(linesA.length * linesB.length);
   charsA.forEach((lineA, i) => {
@@ -63,7 +65,9 @@ export function diffText(
         lineB.length,
         charStepCosts(lineA, lineB, costs),
       );
-      pairDistance[pair] = distance;
+      pairDistance[pair] = isSimilar(matches, lineA.length, lineB.length)
+        ? distance
+        : Infinity;
       pairMatches[pair] = matches;
     });
   });
@@ -93,6 +97,15 @@ export function diffText(
     inner,
     summary: { distance: alignment.distance, counts: countOps(ops) },
   };
+}
+
+/** 行の置換を選べる、2行の似かたの下限。決まりは docs/algorithm.md の「行のコスト」 */
+export const MIN_LINE_SIMILARITY = 0.5;
+
+/** 等しくない2行が置換で対にできるほど似ているか。似かたは 2 × 一致数 ÷ 2行の文字数の和 */
+function isSimilar(matches: number, lengthA: number, lengthB: number): boolean {
+  // 割り算をせずに比べる（等しくない2行なので文字数の和は 0 にならないが、割り算の誤差も避けるため）
+  return 2 * matches >= MIN_LINE_SIMILARITY * (lengthA + lengthB);
 }
 
 function compareLine(a: readonly string[], b: readonly string[], costs: Costs) {
