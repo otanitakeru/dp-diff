@@ -13,15 +13,16 @@
   --color-on-action: #ffffff;
   --color-error: #b42318;
 
-  /* 操作の色は赤と緑だけで分けない（色覚の多様性のため）。形（取り消し線・下線・記号）も併用する */
-  --color-delete-bg: #fde2c4;
-  --color-delete-text: #7a3b00;
-  --color-insert-bg: #cfe6fb;
-  --color-insert-text: #0b3d6b;
+  /* 削除は赤、挿入は緑（git diff と同じ慣習で、見慣れた人がすぐ読めるため）。
+     赤と緑は色覚によって見分けにくいので、形（取り消し線・下線・行の「-」「+」）も併用する */
+  --color-delete-bg: #ffcecb;
+  --color-delete-text: #82071e;
+  --color-insert-bg: #abf2bc;
+  --color-insert-text: #116329;
 
   /* 変わった行の地の色。行の中の変わった文字（上の色）が目立つよう、それより薄くする */
-  --color-row-changed-a: #fff5ea;
-  --color-row-changed-b: #eef6fe;
+  --color-row-changed-a: #ffebe9;
+  --color-row-changed-b: #e6ffec;
   /* 片側に対応する行がない所 */
   --color-row-blank: #eef1f4;
 
@@ -214,6 +215,15 @@ body {
   color: var(--color-text-muted);
   text-align: right;
   user-select: none;
+}
+
+/* 変わった行の「-」「+」も、行の中の文字と同じ色にする */
+.diff-marker.diff-changed-a {
+  color: var(--color-delete-text);
+}
+
+.diff-marker.diff-changed-b {
+  color: var(--color-insert-text);
 }
 
 /* 行番号は 5 桁、記号は 1 文字が収まる幅。残りを A と B の本文で半分ずつ使う */
