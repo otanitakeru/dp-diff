@@ -1,5 +1,4 @@
 import type { DiffOp } from "../diff/diff";
-import type { LineDetails } from "../diff/diffText";
 
 /** 表示上の区切りの種類。置換は、A 側と B 側で別の種類にする */
 export type SegmentKind =
@@ -26,9 +25,12 @@ export interface Row {
 /**
  * 行どうしの差分を、左右2列の行に分ける。一致は左右、削除は左だけ、挿入は右だけ、置換は同じ行に置く。
  * 削除と挿入を同じ行に詰めないのは、DP が対応づけていない行どうしを対応しているように見せないため。
- * 置換になった行は、行の中を比べてあれば、変わった文字だけを区切る
+ * 置換になった行は、行の中の比較（inner。置換の位置から、その2行を文字で比べた操作の列へ）で、変わった文字だけを区切る
  */
-export function buildRows(ops: readonly DiffOp[], details: LineDetails): Row[] {
+export function buildRows(
+  ops: readonly DiffOp[],
+  inner: ReadonlyMap<number, readonly DiffOp[]>,
+): Row[] {
   const numbers = { a: 1, b: 1 };
   return ops.map((op, opIndex): Row => {
     switch (op.kind) {
@@ -48,24 +50,18 @@ export function buildRows(ops: readonly DiffOp[], details: LineDetails): Row[] {
           b: toSide(numbers.b++, [{ kind: "insert", text: op.b }]),
         };
       case "substitute": {
-        const inner =
-          details.status === "compared"
-            ? details.byOpIndex.get(opIndex)
-            : undefined;
+        // 計算は置換になったすべての行の中を比べて返す
+        const charOps = inner.get(opIndex)!;
         // 片側に変わった文字がなくても（文字を足しただけなど）、行としては書き換わったので両側を変わった行にする
         return {
           a: {
             lineNumber: numbers.a++,
-            segments: inner
-              ? sideSegments(inner, "a")
-              : [{ kind: "substitute-a", text: op.a }],
+            segments: sideSegments(charOps, "a"),
             changed: true,
           },
           b: {
             lineNumber: numbers.b++,
-            segments: inner
-              ? sideSegments(inner, "b")
-              : [{ kind: "substitute-b", text: op.b }],
+            segments: sideSegments(charOps, "b"),
             changed: true,
           },
         };

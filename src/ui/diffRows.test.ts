@@ -33,7 +33,7 @@ function describeRows(rows: readonly Row[]): string[][] {
 function rows(a: string, b: string): string[][] {
   const result = diffText(a, b);
   if (!result.ok) throw new Error("計算されなかった");
-  return describeRows(buildRows(result.ops, result.lineDetails));
+  return describeRows(buildRows(result.ops, result.inner));
 }
 
 describe("buildRows", () => {
@@ -63,11 +63,11 @@ describe("buildRows", () => {
     ]);
   });
 
-  it("行の中を比べなかったときは、置換になった行の全体を区切る", () => {
-    const result = diffText("kitten", "sitting");
-    if (!result.ok) throw new Error("計算されなかった");
-    const built = buildRows(result.ops, { status: "tooLarge", cellCount: 0 });
-    expect(describeRows(built)).toEqual([["1*: [~kitten]", "1*: [~sitting]"]]);
+  it("似ている行どうしを同じ行に並べ、似ていない行を片側だけに置く", () => {
+    expect(rows("明日は雨です。\n消える文です。", "明日は雪です。")).toEqual([
+      ["1*: 明日は[~雨]です。", "1*: 明日は[~雪]です。"],
+      ["2*: [-消える文です。]", "（なし）"],
+    ]);
   });
 
   it("どちらも空なら行はない", () => {

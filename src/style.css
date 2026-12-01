@@ -126,12 +126,6 @@ body {
   line-height: 1;
 }
 
-.note {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-s);
-}
-
 .error {
   margin: 0;
   color: var(--color-error);

@@ -13,31 +13,26 @@ function requireElement<T extends Element>(selector: string): T {
 const textA = requireElement<HTMLTextAreaElement>("#text-a");
 const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const stats = requireElement<HTMLDListElement>("#stats");
-const note = requireElement<HTMLParagraphElement>("#note");
 const error = requireElement<HTMLParagraphElement>("#error");
 const output = requireElement<HTMLDivElement>("#output");
 
 const numberFormat = new Intl.NumberFormat("ja-JP");
 
 function update(): void {
-  // 表の上限が 4,000,000 セルなので、入力のたびに同期で計算しても画面が止まるほどにはならない
+  // 入力のたびに同期で計算する。1行1文の入力なら数十ミリ秒で終わり、Worker に分ける手間に見合わないため
   const result = diffText(textA.value, textB.value);
 
   if (!result.ok) {
-    error.textContent = `入力が長すぎるため計算できません（比べる表が ${numberFormat.format(result.cellCount)} マスになり、上限の ${numberFormat.format(MAX_CELLS)} マスを超えています）。行を減らしてください。`;
+    error.textContent = `入力が長すぎるため計算できません（比べる表のマスが合計 ${numberFormat.format(result.cellCount)} になり、上限の ${numberFormat.format(MAX_CELLS)} を超えています）。入力を短くしてください。`;
     error.hidden = false;
     stats.replaceChildren();
-    note.hidden = true;
     output.replaceChildren();
     return;
   }
 
   error.hidden = true;
   stats.replaceChildren(renderStats(result.summary));
-  note.hidden = result.lineDetails.status !== "tooLarge";
-  output.replaceChildren(
-    renderDiffTable(buildRows(result.ops, result.lineDetails)),
-  );
+  output.replaceChildren(renderDiffTable(buildRows(result.ops, result.inner)));
 }
 
 textA.addEventListener("input", update);

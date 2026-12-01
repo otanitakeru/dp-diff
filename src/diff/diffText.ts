@@ -1,54 +1,103 @@
+import { align } from "./align";
 import {
   type Costs,
   DEFAULT_COSTS,
   type DiffOp,
   type DiffSummary,
   MAX_CELLS,
+  assertValidCosts,
+  charStepCosts,
+  countOps,
   diffTokens,
+  toOps,
 } from "./diff";
 import { splitChars, splitLines } from "./tokenize";
 
-/**
- * 置換になった行の組の中の比較。決まりは docs/algorithm.md の「行の中の比較」。
- * byOpIndex は、行どうしの操作の列での置換の位置から、その2行を文字の列として比べた操作の列へ
- */
-export type LineDetails =
-  | { status: "compared"; byOpIndex: ReadonlyMap<number, DiffOp[]> }
-  | { status: "tooLarge"; cellCount: number };
-
 export type TextDiffResult =
-  | { ok: true; ops: DiffOp[]; summary: DiffSummary; lineDetails: LineDetails }
+  | {
+      ok: true;
+      /** 行どうしの操作の列 */
+      ops: DiffOp[];
+      /** 行どうしの操作の列での置換の位置から、その2行を文字の列として比べた操作の列へ */
+      inner: ReadonlyMap<number, DiffOp[]>;
+      /** 距離は文字の距離の合計、数は行どうしの操作の数 */
+      summary: DiffSummary;
+    }
   | { ok: false; reason: "tooLarge"; cellCount: number };
 
-/** 2つのテキストを、行どうしで対応づけ、置換になった行の中を文字で比べる */
+/**
+ * 2つのテキストの行どうしを対応づけ、置換になった行の中を文字で比べる。
+ * 行の置換のコストは2行の文字の距離にし、似ている行どうしを対にする。決まりは docs/algorithm.md の「行のコスト」
+ */
 export function diffText(
   a: string,
   b: string,
   costs: Costs = DEFAULT_COSTS,
 ): TextDiffResult {
-  const result = diffTokens(splitLines(a), splitLines(b), costs);
-  if (!result.ok) return result;
-  return { ...result, lineDetails: compareInsideLines(result.ops, costs) };
-}
+  assertValidCosts(costs);
+  const linesA = splitLines(a);
+  const linesB = splitLines(b);
+  const charsA = linesA.map(splitChars);
+  const charsB = linesB.map(splitChars);
 
-function compareInsideLines(ops: readonly DiffOp[], costs: Costs): LineDetails {
-  const pairs: { opIndex: number; a: string[]; b: string[] }[] = [];
-  let cellCount = 0;
+  // 組ごとの文字の表のセル数 (|a_i| + 1) × (|b_j| + 1) の合計は、A・B それぞれの (行の文字数 + 1) の和の積になる
+  const sumA = charsA.reduce((sum, chars) => sum + chars.length + 1, 0);
+  const sumB = charsB.reduce((sum, chars) => sum + chars.length + 1, 0);
+  const cellCount = sumA * sumB;
+  if (cellCount > MAX_CELLS)
+    return { ok: false, reason: "tooLarge", cellCount };
+
+  // すべての行の組を先に比べ、行の置換の距離と一致数の表にする。
+  // ここでは距離と一致数だけを使うので、操作の列は作らない（組の数が多いと時間がかかるため）
+  const pairDistance = new Float64Array(linesA.length * linesB.length);
+  const pairMatches = new Int32Array(linesA.length * linesB.length);
+  charsA.forEach((lineA, i) => {
+    charsB.forEach((lineB, j) => {
+      const pair = i * linesB.length + j;
+      if (linesA[i] === linesB[j]) {
+        pairMatches[pair] = lineA.length;
+        return;
+      }
+      const { distance, matches } = align(
+        lineA.length,
+        lineB.length,
+        charStepCosts(lineA, lineB, costs),
+      );
+      pairDistance[pair] = distance;
+      pairMatches[pair] = matches;
+    });
+  });
+
+  // 添字は、align が渡す範囲（行の数の中）に限られる
+  const alignment = align(linesA.length, linesB.length, {
+    diagonalDistance: (i, j) => pairDistance[i * linesB.length + j]!,
+    diagonalMatches: (i, j) => pairMatches[i * linesB.length + j]!,
+    deleteDistance: (i) => charsA[i]!.length * costs.delete,
+    insertDistance: (j) => charsB[j]!.length * costs.insert,
+  });
+  const ops = toOps(linesA, linesB, alignment.steps);
+
+  // 置換になった組だけ、操作の列を作り直す（すべての組の操作の列を持ち続けないため）
+  const inner = new Map<number, DiffOp[]>();
   ops.forEach((op, opIndex) => {
     if (op.kind !== "substitute") return;
-    const a = splitChars(op.a);
-    const b = splitChars(op.b);
-    pairs.push({ opIndex, a, b });
-    cellCount += (a.length + 1) * (b.length + 1);
+    inner.set(
+      opIndex,
+      compareLine(charsA[op.aIndex]!, charsB[op.bIndex]!, costs).ops,
+    );
   });
-  if (cellCount > MAX_CELLS) return { status: "tooLarge", cellCount };
 
-  const byOpIndex = new Map<number, DiffOp[]>();
-  for (const { opIndex, a, b } of pairs) {
-    const inner = diffTokens(a, b, costs);
-    // 合計で上限を確かめたので、1組ずつの上限も超えない
-    if (!inner.ok) throw new Error("行の中の比較が上限を超えました");
-    byOpIndex.set(opIndex, inner.ops);
-  }
-  return { status: "compared", byOpIndex };
+  return {
+    ok: true,
+    ops,
+    inner,
+    summary: { distance: alignment.distance, counts: countOps(ops) },
+  };
+}
+
+function compareLine(a: readonly string[], b: readonly string[], costs: Costs) {
+  const result = diffTokens(a, b, costs);
+  // 合計のセル数で上限を確かめたので、1組ずつの表も上限を超えない
+  if (!result.ok) throw new Error("行の中の比較が上限を超えました");
+  return result;
 }
