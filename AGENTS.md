@@ -12,7 +12,7 @@
 ## どこに何があるか
 
 - `src/diff/`: 差分の計算（トークン分割と DP）。DOM に触れない純粋関数だけを置き、UI から呼ばれる側。計算の決まりは [docs/algorithm.md](docs/algorithm.md) が正で、コスト・経路の選び方・トークン分割に触れる前に必ず読む
-- `src/` のそれ以外: 画面（入力・表示）。計算は `src/diff/` を呼ぶだけにし、画面側で差分を計算し直さない。画面の骨組みは `index.html`、入力を受けて計算と表示をつなぐのは `src/main.ts`、計算の結果を DOM にするのは `src/ui/`。色・余白・文字サイズは `src/style.css` の `:root` に意味の名前で定義する
+- `src/` のそれ以外: 画面（入力・表示）。計算は `src/diff/` を呼ぶだけにし、画面側で差分を計算し直さない。画面の骨組みは `index.html`、入力を受けて計算と表示をつなぐのは `src/main.ts`、計算の結果を表示の形にするのは `src/ui/`（左右2列の行に組むのは DOM に触れない `diffRows.ts` で、テストはここに書く。DOM にするのは `renderDiff.ts`）。色・余白・文字サイズは `src/style.css` の `:root` に意味の名前で定義する
 - テストは対象と同じフォルダに `*.test.ts` で置く
 - 公開: `.github/workflows/deploy.yml` が main への push で検査・ビルドし、`dist/` を GitHub Pages に公開する。資産のパスは `vite.config.ts` の `base: "./"`（相対）で解決しているので、`/` 始まりの絶対パスで資産を参照しない（Pages では `/<リポジトリ名>/` の下に置かれ、読み込めなくなる）
 - 原則（どう決めるか）: [docs/guidelines/](docs/guidelines/)（documentation.md, design.md, coding.md, ui.md）。全文は読まず、`grep -n "^##" docs/guidelines/*.md` で見出しを一覧にし、関係する節だけを読む

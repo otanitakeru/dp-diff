@@ -2,7 +2,8 @@ import "./style.css";
 import { MAX_CELLS } from "./diff/diff";
 import { diffText } from "./diff/diffText";
 import type { TokenUnit } from "./diff/tokenize";
-import { renderCharDiff, renderLineDiff } from "./ui/renderDiff";
+import { rowsFromCharOps, rowsFromLineOps } from "./ui/diffRows";
+import { renderDiffTable, renderStats } from "./ui/renderDiff";
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -14,7 +15,7 @@ const textA = requireElement<HTMLTextAreaElement>("#text-a");
 const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const unitInputs =
   document.querySelectorAll<HTMLInputElement>('input[name="unit"]');
-const summary = requireElement<HTMLParagraphElement>("#summary");
+const stats = requireElement<HTMLDListElement>("#stats");
 const note = requireElement<HTMLParagraphElement>("#note");
 const error = requireElement<HTMLParagraphElement>("#error");
 const output = requireElement<HTMLDivElement>("#output");
@@ -40,23 +41,20 @@ function update(): void {
         : "入力を短くしてください。";
     error.textContent = `入力が長すぎるため計算できません（比べる表が ${numberFormat.format(result.cellCount)} マスになり、上限の ${numberFormat.format(MAX_CELLS)} マスを超えています）。${hint}`;
     error.hidden = false;
-    summary.textContent = "";
+    stats.replaceChildren();
     note.hidden = true;
     output.replaceChildren();
-    output.hidden = true;
     return;
   }
 
-  const { distance, counts } = result.summary;
-  summary.textContent = `距離 ${distance}　一致 ${counts.match}・置換 ${counts.substitute}・削除 ${counts.delete}・挿入 ${counts.insert}`;
-  note.hidden = result.lineDetails?.status !== "tooLarge";
   error.hidden = true;
-  output.hidden = false;
-  output.replaceChildren(
+  stats.replaceChildren(renderStats(result.summary));
+  note.hidden = result.lineDetails?.status !== "tooLarge";
+  const rows =
     result.lineDetails === null
-      ? renderCharDiff(result.ops)
-      : renderLineDiff(result.ops, result.lineDetails),
-  );
+      ? rowsFromCharOps(result.ops)
+      : rowsFromLineOps(result.ops, result.lineDetails);
+  output.replaceChildren(renderDiffTable(rows));
 }
 
 textA.addEventListener("input", update);

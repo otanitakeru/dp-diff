@@ -16,6 +16,12 @@
   --color-substitute-bg: #f1d6ea;
   --color-substitute-text: #6b1f55;
 
+  /* 変わった行の地の色。行の中の変わった文字（上の色）が目立つよう、それより薄くする */
+  --color-row-changed-a: #fff5ea;
+  --color-row-changed-b: #eef6fe;
+  /* 片側に対応する行がない所 */
+  --color-row-blank: #eef1f4;
+
   --space-xs: 4px;
   --space-s: 8px;
   --space-m: 16px;
@@ -91,13 +97,6 @@ body {
   outline-offset: 1px;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-m);
-}
-
 .unit {
   display: flex;
   gap: var(--space-m);
@@ -112,41 +111,40 @@ body {
   color: var(--color-text-muted);
 }
 
-.summary {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-s);
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-m);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--font-size-s);
-}
-
 .result {
   display: grid;
   gap: var(--space-s);
 }
 
-.output {
+/* 集計。項目ごとに見出しと数を縦に組み、横に並べる */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-l);
   margin: 0;
-  padding: var(--space-m);
-  min-height: 4rem;
-  background: var(--color-surface);
-  border-radius: var(--radius);
-  font-family: var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
-.output:empty::before {
-  content: "（どちらも空です）";
+.stat {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.stat dt {
+  font-size: var(--font-size-s);
   color: var(--color-text-muted);
+}
+
+.stat dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-l);
+  line-height: 1;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-s);
 }
 
 .error {
@@ -154,7 +152,75 @@ body {
   color: var(--color-error);
 }
 
-/* 操作ごとの表示。文字単位でも行単位でも、また凡例でも同じクラスを使う */
+.diff-empty {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* 差分の表。左に A、右に B を並べ、それぞれ 行番号・記号・本文 の3列 */
+.diff {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-s);
+}
+
+.diff th {
+  padding: var(--space-xs) var(--space-s);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-body);
+  font-weight: normal;
+  color: var(--color-text-muted);
+  text-align: left;
+}
+
+.diff th + th,
+.diff-side-b {
+  border-left: 1px solid var(--color-border);
+}
+
+.diff td {
+  padding: 0 var(--space-xs);
+  vertical-align: top;
+}
+
+.diff-number,
+.diff-marker {
+  color: var(--color-text-muted);
+  text-align: right;
+  user-select: none;
+}
+
+/* 行番号は 5 桁、記号は 1 文字が収まる幅。残りを A と B の本文で半分ずつ使う */
+.diff-col-number {
+  width: 6ch;
+}
+
+.diff-col-marker {
+  width: 2ch;
+}
+
+.diff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-changed-a {
+  background: var(--color-row-changed-a);
+}
+
+.diff-changed-b {
+  background: var(--color-row-changed-b);
+}
+
+.diff-blank {
+  background: var(--color-row-blank);
+}
+
+/* 操作ごとの表示。差分の表でも集計の見出しでも同じクラスを使う */
 .op-delete {
   background: var(--color-delete-bg);
   color: var(--color-delete-text);
@@ -167,6 +233,7 @@ body {
   text-decoration: underline;
 }
 
+.op-substitute,
 .op-substitute-a,
 .op-substitute-b {
   background: var(--color-substitute-bg);
@@ -179,25 +246,4 @@ body {
 
 .op-substitute-b {
   text-decoration: underline;
-}
-
-/* 改行を目に見える記号で示す（色を付けた改行は見えないため） */
-.newline-mark {
-  opacity: 0.7;
-}
-
-.line {
-  display: flex;
-  gap: var(--space-s);
-}
-
-.line-marker {
-  flex: none;
-  width: 1ch;
-  user-select: none;
-}
-
-.line-text {
-  flex: 1;
-  min-width: 0;
 }

@@ -20,27 +20,17 @@
         </div>
       </div>
 
-      <div class="toolbar">
-        <fieldset class="unit">
-          <legend>単位</legend>
-          <label
-            ><input type="radio" name="unit" value="char" checked /> 文字</label
-          >
-          <label><input type="radio" name="unit" value="line" /> 行</label>
-        </fieldset>
-        <ul class="legend">
-          <li><span class="op-delete">削除</span></li>
-          <li><span class="op-insert">挿入</span></li>
-          <li>
-            置換 <span class="op-substitute-a">前</span> →
-            <span class="op-substitute-b">後</span>
-          </li>
-        </ul>
-      </div>
+      <fieldset class="unit">
+        <legend>単位</legend>
+        <label
+          ><input type="radio" name="unit" value="char" checked /> 文字</label
+        >
+        <label><input type="radio" name="unit" value="line" /> 行</label>
+      </fieldset>
 
       <section class="result" aria-label="差分">
-        <p class="summary" id="summary"></p>
-        <p class="summary" id="note" hidden>
+        <dl class="stats" id="stats"></dl>
+        <p class="note" id="note" hidden>
           置換になった行が長すぎるため、行の中の比較は省きました。
         </p>
         <p class="error" id="error" role="alert" hidden></p>
