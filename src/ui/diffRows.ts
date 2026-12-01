@@ -1,8 +1,7 @@
-import type { DiffOp } from "../diff/diff";
+import type { DiffOp, TokenOp } from "../diff/diff";
 
-/** 表示上の区切りの種類。置換は、A 側と B 側で別の種類にする */
-export type SegmentKind =
-  "match" | "delete" | "insert" | "substitute-a" | "substitute-b";
+/** 表示上の区切りの種類 */
+export type SegmentKind = "match" | "delete" | "insert";
 
 export interface Segment {
   kind: SegmentKind;
@@ -13,7 +12,6 @@ export interface Segment {
 export interface RowSide {
   lineNumber: number;
   segments: Segment[];
-  changed: boolean;
 }
 
 /** 左右2列の表示の1行。片側に対応する行がないときは null */
@@ -25,11 +23,12 @@ export interface Row {
 /**
  * 行どうしの差分を、左右2列の行に分ける。一致は左右、削除は左だけ、挿入は右だけ、置換は同じ行に置く。
  * 削除と挿入を同じ行に詰めないのは、DP が対応づけていない行どうしを対応しているように見せないため。
- * 置換になった行は、行の中の比較（inner。置換の位置から、その2行を文字で比べた操作の列へ）で、変わった文字だけを区切る
+ * 置換になった行は、行の中の比較（inner。置換の位置から、その2行を文字で比べた操作の列へ）で、
+ * A 側に消えた文字、B 側に入った文字を区切る
  */
 export function buildRows(
   ops: readonly DiffOp[],
-  inner: ReadonlyMap<number, readonly DiffOp[]>,
+  inner: ReadonlyMap<number, readonly TokenOp[]>,
 ): Row[] {
   const numbers = { a: 1, b: 1 };
   return ops.map((op, opIndex): Row => {
@@ -52,18 +51,9 @@ export function buildRows(
       case "substitute": {
         // 計算は置換になったすべての行の中を比べて返す
         const charOps = inner.get(opIndex)!;
-        // 片側に変わった文字がなくても（文字を足しただけなど）、行としては書き換わったので両側を変わった行にする
         return {
-          a: {
-            lineNumber: numbers.a++,
-            segments: sideSegments(charOps, "a"),
-            changed: true,
-          },
-          b: {
-            lineNumber: numbers.b++,
-            segments: sideSegments(charOps, "b"),
-            changed: true,
-          },
+          a: toSide(numbers.a++, sideSegments(charOps, "a")),
+          b: toSide(numbers.b++, sideSegments(charOps, "b")),
         };
       }
     }
@@ -71,7 +61,7 @@ export function buildRows(
 }
 
 /** 行の中の操作の列から、片側にある区切りだけを取り出す */
-function sideSegments(ops: readonly DiffOp[], side: "a" | "b"): Segment[] {
+function sideSegments(ops: readonly TokenOp[], side: "a" | "b"): Segment[] {
   const segments: Segment[] = [];
   for (const op of ops) {
     switch (op.kind) {
@@ -86,14 +76,6 @@ function sideSegments(ops: readonly DiffOp[], side: "a" | "b"): Segment[] {
         if (side === "b")
           appendSegment(segments, { kind: "insert", text: op.b });
         break;
-      case "substitute":
-        appendSegment(
-          segments,
-          side === "a"
-            ? { kind: "substitute-a", text: op.a }
-            : { kind: "substitute-b", text: op.b },
-        );
-        break;
     }
   }
   return segments;
@@ -107,9 +89,5 @@ function appendSegment(segments: Segment[], segment: Segment): void {
 }
 
 function toSide(lineNumber: number, segments: Segment[]): RowSide {
-  return {
-    lineNumber,
-    segments,
-    changed: segments.some((segment) => segment.kind !== "match"),
-  };
+  return { lineNumber, segments };
 }

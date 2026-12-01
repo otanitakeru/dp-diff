@@ -4,6 +4,7 @@ import {
   DEFAULT_COSTS,
   type DiffOp,
   type DiffSummary,
+  type TokenOp,
   MAX_CELLS,
   assertValidCosts,
   charStepCosts,
@@ -19,7 +20,7 @@ export type TextDiffResult =
       /** 行どうしの操作の列 */
       ops: DiffOp[];
       /** 行どうしの操作の列での置換の位置から、その2行を文字の列として比べた操作の列へ */
-      inner: ReadonlyMap<number, DiffOp[]>;
+      inner: ReadonlyMap<number, TokenOp[]>;
       /** 距離は文字の距離の合計、数は行どうしの操作の数 */
       summary: DiffSummary;
     }
@@ -82,7 +83,7 @@ export function diffText(
   const ops = toOps(linesA, linesB, alignment.steps);
 
   // 置換になった組だけ、操作の列を作り直す（すべての組の操作の列を持ち続けないため）
-  const inner = new Map<number, DiffOp[]>();
+  const inner = new Map<number, TokenOp[]>();
   ops.forEach((op, opIndex) => {
     if (op.kind !== "substitute") return;
     inner.set(

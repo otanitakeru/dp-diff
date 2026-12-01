@@ -69,3 +69,37 @@ function nextPaint(): Promise<void> {
 }
 
 compareButton.addEventListener("click", () => void compare());
+
+const diffColor = requireElement<HTMLSelectElement>("#diff-color");
+const DIFF_COLOR_KEY = "dp-diff:diff-color";
+
+/** 差分の色を、選択欄の値どおりに画面へ反映する。色そのものは style.css の data-diff-color で決める */
+function applyDiffColor(): void {
+  document.documentElement.dataset.diffColor = diffColor.value;
+}
+
+// 選んだ色はこのブラウザに保存し、次に開いたときも使う。
+// 保存できない環境（プライベートブラウズなど）では例外になるが、色の選択はその場では効くので、保存だけをあきらめる
+function loadDiffColor(): void {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(DIFF_COLOR_KEY);
+  } catch (error) {
+    console.warn("保存した差分の色を読めませんでした", error);
+  }
+  // 選択肢にない値（古い版で保存した値など）は使わず、既定の色のままにする
+  const option = [...diffColor.options].find(({ value }) => value === saved);
+  if (option) diffColor.value = option.value;
+  applyDiffColor();
+}
+
+diffColor.addEventListener("change", () => {
+  applyDiffColor();
+  try {
+    localStorage.setItem(DIFF_COLOR_KEY, diffColor.value);
+  } catch (error) {
+    // 保存できなくても、選んだ色はこの画面では効いている（上の loadDiffColor の理由と同じ）
+    console.warn("差分の色を保存できませんでした", error);
+  }
+});
+loadDiffColor();
