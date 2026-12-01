@@ -13,18 +13,10 @@
   --color-on-action: #ffffff;
   --color-error: #b42318;
 
-  /* 削除は赤、挿入は緑（git diff と同じ慣習で、見慣れた人がすぐ読めるため）。
-     赤と緑は色覚によって見分けにくいので、形（取り消し線・下線・行の「-」「+」）も併用する */
-  --color-delete-bg: #ffcecb;
-  --color-delete-text: #82071e;
-  --color-insert-bg: #abf2bc;
-  --color-insert-text: #116329;
-
-  /* 変わった行の地の色。行の中の変わった文字（上の色）が目立つよう、それより薄くする */
-  --color-row-changed-a: #ffebe9;
-  --color-row-changed-b: #e6ffec;
-  /* 片側に対応する行がない所 */
-  --color-row-blank: #eef1f4;
+  /* 違う所の地の色。A 側・B 側で同じ色にし、どちら側の差分かは左右の列で示す。
+     見分けやすい色は人によって違うので、画面の「差分の色」で選べるようにする（下の data-diff-color）。
+     どの色でも、地の上の本文の色（--color-text）との対比は 4.5:1 以上にする */
+  --color-diff-mark: #aceebb;
 
   --space-xs: 4px;
   --space-s: 8px;
@@ -40,6 +32,15 @@
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   --radius: 6px;
+}
+
+/* 「差分の色」で選んだ色。緑は上の既定値 */
+:root[data-diff-color="blue"] {
+  --color-diff-mark: #b6e3ff;
+}
+
+:root[data-diff-color="orange"] {
+  --color-diff-mark: #ffd6a5;
 }
 
 * {
@@ -161,13 +162,33 @@ body {
 
 /* 色の見方。差分の表と同じクラスで示す */
 .legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-m);
   margin: 0;
-  padding: 0;
-  list-style: none;
   font-size: var(--font-size-s);
+  color: var(--color-text-muted);
+}
+
+/* 差分の色の選択欄 */
+.settings {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  font-size: var(--font-size-s);
+  color: var(--color-text-muted);
+}
+
+.settings select {
+  padding: var(--space-xs) var(--space-s);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size-s);
+}
+
+.settings select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .error {
@@ -210,29 +231,15 @@ body {
   vertical-align: top;
 }
 
-.diff-number,
-.diff-marker {
+.diff-number {
   color: var(--color-text-muted);
   text-align: right;
   user-select: none;
 }
 
-/* 変わった行の「-」「+」も、行の中の文字と同じ色にする */
-.diff-marker.diff-changed-a {
-  color: var(--color-delete-text);
-}
-
-.diff-marker.diff-changed-b {
-  color: var(--color-insert-text);
-}
-
-/* 行番号は 5 桁、記号は 1 文字が収まる幅。残りを A と B の本文で半分ずつ使う */
+/* 行番号は 5 桁が収まる幅。残りを A と B の本文で半分ずつ使う */
 .diff-col-number {
   width: 6ch;
-}
-
-.diff-col-marker {
-  width: 2ch;
 }
 
 .diff-text {
@@ -240,29 +247,12 @@ body {
   overflow-wrap: anywhere;
 }
 
-.diff-changed-a {
-  background: var(--color-row-changed-a);
-}
-
-.diff-changed-b {
-  background: var(--color-row-changed-b);
-}
-
-.diff-blank {
-  background: var(--color-row-blank);
-}
-
-/* 操作ごとの表示。差分の表でも色の見方でも同じクラスを使う */
-.op-delete {
-  background: var(--color-delete-bg);
-  color: var(--color-delete-text);
-  text-decoration: line-through;
-}
-
-.op-insert {
-  background: var(--color-insert-bg);
-  color: var(--color-insert-text);
-  text-decoration: underline;
+/* 違う所。差分の表（del・ins）でも色の見方でも同じクラスを使う。
+   del・ins の既定の取り消し線・下線は付けず、色だけで示す */
+.diff-mark {
+  background: var(--color-diff-mark);
+  color: inherit;
+  text-decoration: none;
 }
 
 /* 狭い画面では入力欄が縦に並ぶので、ボタンと結果が下に離れすぎないよう低くする。

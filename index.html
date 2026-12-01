@@ -14,6 +14,15 @@
         </p>
       </header>
 
+      <div class="settings">
+        <label for="diff-color">差分の色（見やすい色を選べます）</label>
+        <select id="diff-color">
+          <option value="green">緑</option>
+          <option value="blue">青</option>
+          <option value="orange">オレンジ</option>
+        </select>
+      </div>
+
       <div class="inputs">
         <div class="field">
           <label for="text-a">A（比べる元）</label>
@@ -41,10 +50,10 @@
       </div>
 
       <section class="result" id="result" aria-label="差分" hidden>
-        <ul class="legend" aria-label="色の見方">
-          <li><span class="op-delete">A だけにある</span></li>
-          <li><span class="op-insert">B だけにある</span></li>
-        </ul>
+        <p class="legend">
+          <span class="diff-mark">色の付いた所</span
+          >が、もう一方にない文字です。
+        </p>
         <div class="output" id="output"></div>
       </section>
     </main>

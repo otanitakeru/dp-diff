@@ -12,7 +12,6 @@ export interface Segment {
 export interface RowSide {
   lineNumber: number;
   segments: Segment[];
-  changed: boolean;
 }
 
 /** 左右2列の表示の1行。片側に対応する行がないときは null */
@@ -52,18 +51,9 @@ export function buildRows(
       case "substitute": {
         // 計算は置換になったすべての行の中を比べて返す
         const charOps = inner.get(opIndex)!;
-        // 片側に変わった文字がなくても（文字を足しただけなど）、行としては書き換わったので両側を変わった行にする
         return {
-          a: {
-            lineNumber: numbers.a++,
-            segments: sideSegments(charOps, "a"),
-            changed: true,
-          },
-          b: {
-            lineNumber: numbers.b++,
-            segments: sideSegments(charOps, "b"),
-            changed: true,
-          },
+          a: toSide(numbers.a++, sideSegments(charOps, "a")),
+          b: toSide(numbers.b++, sideSegments(charOps, "b")),
         };
       }
     }
@@ -99,9 +89,5 @@ function appendSegment(segments: Segment[], segment: Segment): void {
 }
 
 function toSide(lineNumber: number, segments: Segment[]): RowSide {
-  return {
-    lineNumber,
-    segments,
-    changed: segments.some((segment) => segment.kind !== "match"),
-  };
+  return { lineNumber, segments };
 }

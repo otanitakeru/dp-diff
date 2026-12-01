@@ -21,7 +21,7 @@ function describeSide(side: RowSide | null): string {
       kind === "match" ? text : `[${MARKS[kind]}${text}]`,
     )
     .join("");
-  return `${side.lineNumber}${side.changed ? "*" : ""}: ${text}`;
+  return `${side.lineNumber}: ${text}`;
 }
 
 function describeRows(rows: readonly Row[]): string[][] {
@@ -38,33 +38,33 @@ describe("buildRows", () => {
   it("一致・削除・挿入の行を、それぞれ左右・左だけ・右だけに置く", () => {
     expect(rows("a\nb", "a\nc\nb\nd")).toEqual([
       ["1: a", "1: a"],
-      ["（なし）", "2*: [+c]"],
+      ["（なし）", "2: [+c]"],
       ["2: b", "3: b"],
-      ["（なし）", "4*: [+d]"],
+      ["（なし）", "4: [+d]"],
     ]);
     expect(rows("a\nb", "a")).toEqual([
       ["1: a", "1: a"],
-      ["2*: [-b]", "（なし）"],
+      ["2: [-b]", "（なし）"],
     ]);
   });
 
   it("置換になった行は同じ行に並べ、A 側に消えた文字、B 側に入った文字だけを区切る", () => {
     expect(rows("x\nkitten", "x\nsitting")).toEqual([
       ["1: x", "1: x"],
-      ["2*: [-k]itt[-e]n", "2*: [+s]itt[+i]n[+g]"],
+      ["2: [-k]itt[-e]n", "2: [+s]itt[+i]n[+g]"],
     ]);
   });
 
-  it("片側に変わった文字がない置換の行も、両側を変わった行にする", () => {
+  it("片側に変わった文字がない置換の行も、同じ行に並べる", () => {
     expect(rows("傘を持つ", "傘を必ず持つ")).toEqual([
-      ["1*: 傘を持つ", "1*: 傘を[+必ず]持つ"],
+      ["1: 傘を持つ", "1: 傘を[+必ず]持つ"],
     ]);
   });
 
   it("似ている行どうしを同じ行に並べ、似ていない行を片側だけに置く", () => {
     expect(rows("明日は雨です。\n消える文です。", "明日は雪です。")).toEqual([
-      ["1*: 明日は[-雨]です。", "1*: 明日は[+雪]です。"],
-      ["2*: [-消える文です。]", "（なし）"],
+      ["1: 明日は[-雨]です。", "1: 明日は[+雪]です。"],
+      ["2: [-消える文です。]", "（なし）"],
     ]);
   });
 
