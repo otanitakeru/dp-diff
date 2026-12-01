@@ -6,7 +6,44 @@
     <title>DP Diff</title>
   </head>
   <body>
-    <div id="app"></div>
+    <main class="app">
+      <h1>DP Diff</h1>
+
+      <div class="inputs">
+        <div class="field">
+          <label for="text-a">A（比べる元）</label>
+          <textarea id="text-a" spellcheck="false"></textarea>
+        </div>
+        <div class="field">
+          <label for="text-b">B（比べる先）</label>
+          <textarea id="text-b" spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <fieldset class="unit">
+          <legend>単位</legend>
+          <label
+            ><input type="radio" name="unit" value="char" checked /> 文字</label
+          >
+          <label><input type="radio" name="unit" value="line" /> 行</label>
+        </fieldset>
+        <ul class="legend">
+          <li><span class="op-delete">削除</span></li>
+          <li><span class="op-insert">挿入</span></li>
+          <li>
+            置換 <span class="op-substitute-a">前</span> →
+            <span class="op-substitute-b">後</span>
+          </li>
+        </ul>
+      </div>
+
+      <section class="result" aria-label="差分">
+        <p class="summary" id="summary"></p>
+        <p class="error" id="error" role="alert" hidden></p>
+        <div class="output" id="output"></div>
+      </section>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

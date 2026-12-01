@@ -1,0 +1,203 @@
+/* 色・余白・文字サイズ・フォントはここで意味の名前を付けて定義し、ほかでは値を直接書かない */
+:root {
+  --color-text: #1f2328;
+  --color-text-muted: #59636e;
+  --color-background: #ffffff;
+  --color-surface: #f6f8fa;
+  --color-border: #d1d9e0;
+  --color-focus: #0969da;
+  --color-error: #b42318;
+
+  /* 操作の色は赤と緑だけで分けない（色覚の多様性のため）。形（取り消し線・下線・記号）も併用する */
+  --color-delete-bg: #fde2c4;
+  --color-delete-text: #7a3b00;
+  --color-insert-bg: #cfe6fb;
+  --color-insert-text: #0b3d6b;
+  --color-substitute-bg: #f1d6ea;
+  --color-substitute-text: #6b1f55;
+
+  --space-xs: 4px;
+  --space-s: 8px;
+  --space-m: 16px;
+  --space-l: 24px;
+
+  --font-size-s: 0.875rem;
+  --font-size-m: 1rem;
+  --font-size-l: 1.5rem;
+
+  --font-body:
+    system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size-m);
+  line-height: 1.6;
+}
+
+.app {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-l) var(--space-m);
+  display: grid;
+  gap: var(--space-l);
+}
+
+.app h1 {
+  margin: 0;
+  font-size: var(--font-size-l);
+}
+
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-m);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.field label {
+  font-size: var(--font-size-s);
+  color: var(--color-text-muted);
+}
+
+.field textarea {
+  width: 100%;
+  min-height: 10rem;
+  padding: var(--space-s);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-m);
+  resize: vertical;
+}
+
+.field textarea:focus-visible,
+.unit input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m);
+}
+
+.unit {
+  display: flex;
+  gap: var(--space-m);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.unit legend {
+  float: left;
+  margin-right: var(--space-s);
+  color: var(--color-text-muted);
+}
+
+.summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-s);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-m);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-s);
+}
+
+.result {
+  display: grid;
+  gap: var(--space-s);
+}
+
+.output {
+  margin: 0;
+  padding: var(--space-m);
+  min-height: 4rem;
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.output:empty::before {
+  content: "（どちらも空です）";
+  color: var(--color-text-muted);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-error);
+}
+
+/* 操作ごとの表示。文字単位でも行単位でも、また凡例でも同じクラスを使う */
+.op-delete {
+  background: var(--color-delete-bg);
+  color: var(--color-delete-text);
+  text-decoration: line-through;
+}
+
+.op-insert {
+  background: var(--color-insert-bg);
+  color: var(--color-insert-text);
+  text-decoration: underline;
+}
+
+.op-substitute-a,
+.op-substitute-b {
+  background: var(--color-substitute-bg);
+  color: var(--color-substitute-text);
+}
+
+.op-substitute-a {
+  text-decoration: line-through;
+}
+
+.op-substitute-b {
+  text-decoration: underline;
+}
+
+/* 改行を目に見える記号で示す（色を付けた改行は見えないため） */
+.newline-mark {
+  opacity: 0.7;
+}
+
+.line {
+  display: flex;
+  gap: var(--space-s);
+}
+
+.line-marker {
+  flex: none;
+  width: 1ch;
+  user-select: none;
+}
+
+.line-text {
+  flex: 1;
+  min-width: 0;
+}
