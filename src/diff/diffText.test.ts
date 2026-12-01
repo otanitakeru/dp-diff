@@ -1,0 +1,258 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Costs,
+  DEFAULT_COSTS,
+  type DiffOp,
+  MAX_CELLS,
+  diffTokens,
+} from "./diff";
+import { MIN_LINE_SIMILARITY, diffText } from "./diffText";
+
+function describeOps(ops: readonly DiffOp[]): string {
+  return ops
+    .map((op) => {
+      switch (op.kind) {
+        case "match":
+          return `=${op.a}`;
+        case "substitute":
+          return `${op.a}>${op.b}`;
+        case "delete":
+          return `-${op.a}`;
+        case "insert":
+          return `+${op.b}`;
+      }
+    })
+    .join(" ");
+}
+
+function diffOk(a: string, b: string, costs?: Costs) {
+  const result = diffText(a, b, costs);
+  if (!result.ok) throw new Error("計算されなかった");
+  return result;
+}
+
+/** 結果の文字の一致数。一致した行の文字数と、置換になった行の中の一致の数の合計 */
+function charMatches(result: ReturnType<typeof diffOk>): number {
+  return result.ops.reduce((sum, op, opIndex) => {
+    if (op.kind === "match") return sum + Array.from(op.a).length;
+    if (op.kind === "substitute") {
+      return (
+        sum +
+        result.inner.get(opIndex)!.filter((inner) => inner.kind === "match")
+          .length
+      );
+    }
+    return sum;
+  }, 0);
+}
+
+/** 行どうしのすべての経路を調べて、最小の距離とその距離での最大の一致数を求める（小さな入力の検算用） */
+function bruteForce(
+  a: string[],
+  b: string[],
+  costs: Costs,
+): { distance: number; matches: number } {
+  const pair = (x: string, y: string) => {
+    const result = diffTokens(Array.from(x), Array.from(y), costs);
+    if (!result.ok) throw new Error("計算されなかった");
+    return {
+      distance: result.summary.distance,
+      matches: result.summary.counts.match,
+    };
+  };
+  const best = (
+    i: number,
+    j: number,
+  ): { distance: number; matches: number } => {
+    if (i === a.length && j === b.length) return { distance: 0, matches: 0 };
+    const candidates: { distance: number; matches: number }[] = [];
+    if (i < a.length && j < b.length) {
+      const step = pair(a[i]!, b[j]!);
+      // 等しくない2行は、似かた（2 × 一致数 ÷ 文字数の和）が 0.5 以上のときだけ置換にできる
+      const length = Array.from(a[i]!).length + Array.from(b[j]!).length;
+      if (a[i] === b[j] || 2 * step.matches >= 0.5 * length) {
+        const rest = best(i + 1, j + 1);
+        candidates.push({
+          distance: rest.distance + step.distance,
+          matches: rest.matches + step.matches,
+        });
+      }
+    }
+    if (i < a.length) {
+      const rest = best(i + 1, j);
+      candidates.push({
+        distance: rest.distance + Array.from(a[i]!).length * costs.delete,
+        matches: rest.matches,
+      });
+    }
+    if (j < b.length) {
+      const rest = best(i, j + 1);
+      candidates.push({
+        distance: rest.distance + Array.from(b[j]!).length * costs.insert,
+        matches: rest.matches,
+      });
+    }
+    return candidates.reduce((x, y) =>
+      y.distance < x.distance ||
+      (y.distance === x.distance && y.matches > x.matches)
+        ? y
+        : x,
+    );
+  };
+  return best(0, 0);
+}
+
+function allLineLists(lines: readonly string[], maxCount: number): string[][] {
+  let current: string[][] = [[]];
+  const all: string[][] = [[]];
+  for (let count = 1; count <= maxCount; count++) {
+    current = current.flatMap((list) => lines.map((line) => [...list, line]));
+    all.push(...current);
+  }
+  return all;
+}
+
+describe("diffText: docs/algorithm.md の行どうしの例", () => {
+  it("似ている行どうしを置換で対にし、似ていない行を削除する", () => {
+    const result = diffOk("明日は雨です。\n消える文です。", "明日は雪です。");
+    expect(describeOps(result.ops)).toBe(
+      "明日は雨です。>明日は雪です。 -消える文です。",
+    );
+    expect(result.summary).toEqual({
+      distance: 8,
+      counts: { match: 0, substitute: 1, delete: 1, insert: 0 },
+    });
+  });
+});
+
+describe("diffText: docs/algorithm.md の似ていない行どうしの例", () => {
+  it("似ていない行どうしを置換にせず、似ている行どうしだけを対にする（距離 14）", () => {
+    const result = diffOk(
+      "消える文です。\n最後の行です。",
+      "最後の行でした。\n新しい文。",
+    );
+    expect(describeOps(result.ops)).toBe(
+      "-消える文です。 最後の行です。>最後の行でした。 +新しい文。",
+    );
+    expect(result.summary.distance).toBe(14);
+  });
+});
+
+describe("diffText: 置換を選べる似かた", () => {
+  it(`似かたがちょうど ${MIN_LINE_SIMILARITY} なら置換で対にする`, () => {
+    // ab と ac: 一致 1、2 × 1 ÷ 4 = 0.5
+    expect(describeOps(diffOk("ab", "ac").ops)).toBe("ab>ac");
+  });
+
+  it(`似かたが ${MIN_LINE_SIMILARITY} 未満なら削除と挿入に分ける`, () => {
+    // abc と axy: 一致 1、2 × 1 ÷ 6 ≒ 0.33。置換なら距離 2 だが、選べないので 6
+    const result = diffOk("abc", "axy");
+    expect(describeOps(result.ops)).toBe("+axy -abc");
+    expect(result.summary.distance).toBe(6);
+  });
+
+  it("空の行と空でない行は置換にしない", () => {
+    // 削除と挿入の順は、右下からたどって削除を先に選ぶ決まりで決まる
+    expect(describeOps(diffOk("\nx", "a\nx").ops)).toBe("+a - =x");
+  });
+});
+
+describe("diffText: 行のコスト", () => {
+  it("置換になった行の中を文字で比べ、その距離を行の置換のコストにする", () => {
+    const result = diffOk("abc\nkitten\nxyz", "abc\nsitting\nxyz");
+    expect(describeOps(result.ops)).toBe("=abc kitten>sitting =xyz");
+    expect([...result.inner.keys()]).toEqual([1]);
+    expect(describeOps(result.inner.get(1)!)).toBe("k>s =i =t =t e>i =n +g");
+    expect(result.summary.distance).toBe(3);
+  });
+
+  it("行の削除・挿入のコストは、行の文字数 × 文字の削除・挿入のコスト", () => {
+    const costs: Costs = { substitute: 5, delete: 2, insert: 3 };
+    expect(diffOk("abc", "", costs).summary.distance).toBe(6);
+    expect(diffOk("", "ab", costs).summary.distance).toBe(6);
+  });
+
+  it("集計の数は行どうしの操作の数", () => {
+    const result = diffOk("a\nbx\nc", "a\nby\nc\nd");
+    expect(result.summary.counts).toEqual({
+      match: 2,
+      substitute: 1,
+      delete: 0,
+      insert: 1,
+    });
+  });
+
+  it("どちらも空なら操作はない", () => {
+    expect(diffOk("", "")).toEqual({
+      ok: true,
+      ops: [],
+      inner: new Map(),
+      summary: {
+        distance: 0,
+        counts: { match: 0, substitute: 0, delete: 0, insert: 0 },
+      },
+    });
+  });
+});
+
+describe("diffText: 距離が同じで一致数だけが違う経路", () => {
+  it("どの入力でも、行どうしのすべての経路を調べた最小の距離と最大の一致数に等しい", () => {
+    const costSets: Costs[] = [
+      DEFAULT_COSTS,
+      { substitute: 2, delete: 1, insert: 1 },
+      { substitute: 1, delete: 2, insert: 3 },
+    ];
+    // cd は、ほかの空でない行と似かたが 0.5 未満になる組を作るために入れる
+    const lists = allLineLists(["", "a", "ab", "ba", "cd"], 3);
+    for (const costs of costSets) {
+      for (const a of lists) {
+        for (const b of lists) {
+          const result = diffOk(a.join("\n"), b.join("\n"), costs);
+          // 末尾の空の行は数えない決まりなので、検算の側でも外す
+          const expected = bruteForce(
+            trimLastEmpty(a),
+            trimLastEmpty(b),
+            costs,
+          );
+          const label = `${JSON.stringify(a)} → ${JSON.stringify(b)} ${JSON.stringify(costs)}`;
+          expect(result.summary.distance, label).toBe(expected.distance);
+          expect(charMatches(result), label).toBe(expected.matches);
+        }
+      }
+    }
+  });
+
+  it("同点なら、右下からたどって削除を挿入より先に選ぶ", () => {
+    // 「削除 a → 一致 x → 挿入 a」と「挿入 x → 一致 a → 削除 x」は、どちらも距離 2・一致 1
+    const result = diffOk("a\nx", "x\na");
+    expect(describeOps(result.ops)).toBe("+x =a -x");
+  });
+});
+
+describe("diffText: 大きさの上限", () => {
+  it(`組ごとの文字の表のセル数の合計が ${MAX_CELLS} までなら計算する`, () => {
+    // (1000 + 1) × 2 行 と (998 + 1) × 2 行 で、1001 × 2 × 999 × 2 = 3,999,996
+    const result = diffText(lines(2, 1000, "x"), lines(2, 998, "y"));
+    expect(result.ok).toBe(true);
+  });
+
+  it(`組ごとの文字の表のセル数の合計が ${MAX_CELLS} を超えると計算しない`, () => {
+    // 1001 × 2 × 1000 × 2 = 4,004,000
+    expect(diffText(lines(2, 1000, "x"), lines(2, 999, "y"))).toEqual({
+      ok: false,
+      reason: "tooLarge",
+      cellCount: 1001 * 2 * 1000 * 2,
+    });
+  });
+});
+
+function lines(count: number, length: number, char: string): string {
+  return Array.from({ length: count }, () => char.repeat(length)).join("\n");
+}
+
+function trimLastEmpty(list: string[]): string[] {
+  // join("\n") したテキストを行に分けると、最後の行が空なら数えない（1行だけの空の行も含む）
+  return list.length > 0 && list[list.length - 1] === ""
+    ? list.slice(0, -1)
+    : list;
+}

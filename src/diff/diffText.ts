@@ -1,0 +1,116 @@
+import { align } from "./align";
+import {
+  type Costs,
+  DEFAULT_COSTS,
+  type DiffOp,
+  type DiffSummary,
+  MAX_CELLS,
+  assertValidCosts,
+  charStepCosts,
+  countOps,
+  diffTokens,
+  toOps,
+} from "./diff";
+import { splitChars, splitLines } from "./tokenize";
+
+export type TextDiffResult =
+  | {
+      ok: true;
+      /** 行どうしの操作の列 */
+      ops: DiffOp[];
+      /** 行どうしの操作の列での置換の位置から、その2行を文字の列として比べた操作の列へ */
+      inner: ReadonlyMap<number, DiffOp[]>;
+      /** 距離は文字の距離の合計、数は行どうしの操作の数 */
+      summary: DiffSummary;
+    }
+  | { ok: false; reason: "tooLarge"; cellCount: number };
+
+/**
+ * 2つのテキストの行どうしを対応づけ、置換になった行の中を文字で比べる。
+ * 行の置換のコストは2行の文字の距離にし、似ている行どうしを対にする。似ていない行どうしは置換にしない。
+ * 決まりは docs/algorithm.md の「行のコスト」
+ */
+export function diffText(
+  a: string,
+  b: string,
+  costs: Costs = DEFAULT_COSTS,
+): TextDiffResult {
+  assertValidCosts(costs);
+  const linesA = splitLines(a);
+  const linesB = splitLines(b);
+  const charsA = linesA.map(splitChars);
+  const charsB = linesB.map(splitChars);
+
+  // 組ごとの文字の表のセル数 (|a_i| + 1) × (|b_j| + 1) の合計は、A・B それぞれの (行の文字数 + 1) の和の積になる
+  const sumA = charsA.reduce((sum, chars) => sum + chars.length + 1, 0);
+  const sumB = charsB.reduce((sum, chars) => sum + chars.length + 1, 0);
+  const cellCount = sumA * sumB;
+  if (cellCount > MAX_CELLS)
+    return { ok: false, reason: "tooLarge", cellCount };
+
+  // すべての行の組を先に比べ、行の置換の距離と一致数の表にする。
+  // ここでは距離と一致数だけを使うので、操作の列は作らない（組の数が多いと時間がかかるため）。
+  // 似ていない組は距離を無限大にし、行どうしの DP で対角を選べなくする（削除・挿入の経路は常に有限なので、必ずそちらになる）
+  const pairDistance = new Float64Array(linesA.length * linesB.length);
+  const pairMatches = new Int32Array(linesA.length * linesB.length);
+  charsA.forEach((lineA, i) => {
+    charsB.forEach((lineB, j) => {
+      const pair = i * linesB.length + j;
+      if (linesA[i] === linesB[j]) {
+        pairMatches[pair] = lineA.length;
+        return;
+      }
+      const { distance, matches } = align(
+        lineA.length,
+        lineB.length,
+        charStepCosts(lineA, lineB, costs),
+      );
+      pairDistance[pair] = isSimilar(matches, lineA.length, lineB.length)
+        ? distance
+        : Infinity;
+      pairMatches[pair] = matches;
+    });
+  });
+
+  // 添字は、align が渡す範囲（行の数の中）に限られる
+  const alignment = align(linesA.length, linesB.length, {
+    diagonalDistance: (i, j) => pairDistance[i * linesB.length + j]!,
+    diagonalMatches: (i, j) => pairMatches[i * linesB.length + j]!,
+    deleteDistance: (i) => charsA[i]!.length * costs.delete,
+    insertDistance: (j) => charsB[j]!.length * costs.insert,
+  });
+  const ops = toOps(linesA, linesB, alignment.steps);
+
+  // 置換になった組だけ、操作の列を作り直す（すべての組の操作の列を持ち続けないため）
+  const inner = new Map<number, DiffOp[]>();
+  ops.forEach((op, opIndex) => {
+    if (op.kind !== "substitute") return;
+    inner.set(
+      opIndex,
+      compareLine(charsA[op.aIndex]!, charsB[op.bIndex]!, costs).ops,
+    );
+  });
+
+  return {
+    ok: true,
+    ops,
+    inner,
+    summary: { distance: alignment.distance, counts: countOps(ops) },
+  };
+}
+
+/** 行の置換を選べる、2行の似かたの下限。決まりは docs/algorithm.md の「行のコスト」 */
+export const MIN_LINE_SIMILARITY = 0.5;
+
+/** 等しくない2行が置換で対にできるほど似ているか。似かたは 2 × 一致数 ÷ 2行の文字数の和 */
+function isSimilar(matches: number, lengthA: number, lengthB: number): boolean {
+  // 割り算をせずに比べる（等しくない2行なので文字数の和は 0 にならないが、割り算の誤差も避けるため）
+  return 2 * matches >= MIN_LINE_SIMILARITY * (lengthA + lengthB);
+}
+
+function compareLine(a: readonly string[], b: readonly string[], costs: Costs) {
+  const result = diffTokens(a, b, costs);
+  // 合計のセル数で上限を確かめたので、1組ずつの表も上限を超えない
+  if (!result.ok) throw new Error("行の中の比較が上限を超えました");
+  return result;
+}
