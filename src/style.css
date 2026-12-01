@@ -113,8 +113,15 @@ body {
 }
 
 .actions {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-s);
+}
+
+.status {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-s);
 }
 
 .compare {
@@ -262,4 +269,16 @@ body {
 
 .op-substitute-b {
   text-decoration: underline;
+}
+
+/* 狭い画面では入力欄が縦に並ぶので、ボタンと結果が下に離れすぎないよう低くする。
+   本文の列も細くなるので、行番号の列を3桁分に狭める */
+@media (max-width: 600px) {
+  .field textarea {
+    min-height: 10rem;
+  }
+
+  .diff-col-number {
+    width: 4ch;
+  }
 }

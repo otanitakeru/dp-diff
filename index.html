@@ -35,6 +35,9 @@
 
       <div class="actions">
         <button type="button" class="compare" id="compare">差分を表示</button>
+        <!-- 読み上げに結果を伝える所。初めから置いておかないと、最初の更新が読まれないことがあるため hidden の外に置く -->
+        <p class="status" id="status" role="status"></p>
+        <p class="error" id="error" role="alert"></p>
       </div>
 
       <section class="result" id="result" aria-label="差分" hidden>
@@ -47,7 +50,6 @@
             <span class="op-substitute-b">書き換え後</span>
           </li>
         </ul>
-        <p class="error" id="error" role="alert" hidden></p>
         <div class="output" id="output"></div>
       </section>
     </main>

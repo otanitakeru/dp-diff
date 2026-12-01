@@ -14,6 +14,7 @@ const textA = requireElement<HTMLTextAreaElement>("#text-a");
 const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const compareButton = requireElement<HTMLButtonElement>("#compare");
 const result = requireElement<HTMLElement>("#result");
+const status = requireElement<HTMLParagraphElement>("#status");
 const error = requireElement<HTMLParagraphElement>("#error");
 const output = requireElement<HTMLDivElement>("#output");
 
@@ -27,7 +28,8 @@ const numberFormat = new Intl.NumberFormat("ja-JP");
 async function compare(): Promise<void> {
   compareButton.disabled = true;
   compareButton.textContent = "計算中…";
-  result.setAttribute("aria-busy", "true");
+  status.textContent = "計算中…";
+  error.textContent = "";
   await nextPaint();
 
   try {
@@ -35,20 +37,28 @@ async function compare(): Promise<void> {
   } finally {
     compareButton.disabled = false;
     compareButton.textContent = BUTTON_LABEL;
-    result.removeAttribute("aria-busy");
+    // 押せなくした間にフォーカスが外れるので、続けて押し直せるよう戻す。スクロールは結果の側に任せる
+    compareButton.focus({ preventScroll: true });
   }
 }
 
 function show(diff: ReturnType<typeof diffText>): void {
-  result.hidden = false;
   if (!diff.ok) {
+    status.textContent = "";
     error.textContent = `入力が長すぎるため計算できません（比べる表のマスが合計 ${numberFormat.format(diff.cellCount)} になり、上限の ${numberFormat.format(MAX_CELLS)} を超えています）。入力を短くしてください。`;
-    error.hidden = false;
+    result.hidden = true;
     output.replaceChildren();
     return;
   }
-  error.hidden = true;
+  const changed = diff.ops.filter((op) => op.kind !== "match").length;
+  status.textContent =
+    changed === 0
+      ? "差分を表示しました。違いはありません。"
+      : `差分を表示しました。変わった行は ${numberFormat.format(changed)} 行です。`;
+  result.hidden = false;
   output.replaceChildren(renderDiffTable(buildRows(diff.ops, diff.inner)));
+  // 狭い画面では結果が入力欄のずっと下に出て、押しても変化が見えないため
+  result.scrollIntoView({ block: "start" });
 }
 
 /** 次の描画が終わるまで待つ。requestAnimationFrame は描画の直前に呼ばれるので、そのあとにもう一度処理を譲る */
