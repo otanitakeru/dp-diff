@@ -8,8 +8,22 @@ export interface Costs {
 
 export const DEFAULT_COSTS: Costs = { delete: 1, insert: 1 };
 
-/** 計算する DP 表のセル数の上限 */
-export const MAX_CELLS = 4_000_000;
+/**
+ * 1つの DP 表のセル数の上限。表は1セルあたり十数バイトのメモリを使うので、これで一度に持つメモリを抑える。
+ * 決まりは docs/algorithm.md の「大きさの上限」
+ */
+export const MAX_TABLE_CELLS = 4_000_000;
+
+/**
+ * 上限を超えたため計算しなかったときの結果。
+ * reason は超えた上限: 1組の文字の表（charTable）、行どうしの表（lineTable）
+ */
+export interface TooLarge {
+  ok: false;
+  reason: "charTable" | "lineTable";
+  cellCount: number;
+  limit: number;
+}
 
 /** aIndex・bIndex は、それぞれ A・B の列での位置（0 始まり） */
 export type DiffOp =
@@ -29,8 +43,7 @@ export interface DiffSummary {
 }
 
 export type DiffResult =
-  | { ok: true; ops: TokenOp[]; summary: DiffSummary }
-  | { ok: false; reason: "tooLarge"; cellCount: number };
+  { ok: true; ops: TokenOp[]; summary: DiffSummary } | TooLarge;
 
 /**
  * 文字の列 a を b に変える操作の列を、DP マッチングで求める。
@@ -43,8 +56,13 @@ export function diffTokens(
 ): DiffResult {
   assertValidCosts(costs);
   const cellCount = (a.length + 1) * (b.length + 1);
-  if (cellCount > MAX_CELLS)
-    return { ok: false, reason: "tooLarge", cellCount };
+  if (cellCount > MAX_TABLE_CELLS)
+    return {
+      ok: false,
+      reason: "charTable",
+      cellCount,
+      limit: MAX_TABLE_CELLS,
+    };
 
   const alignment = align(a.length, b.length, charStepCosts(a, b, costs));
   const ops = toOps(a, b, alignment.steps).map((op) => {

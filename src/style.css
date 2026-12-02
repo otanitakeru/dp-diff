@@ -8,8 +8,6 @@
   --color-focus: #0969da;
   --color-action: #0969da;
   --color-action-hover: #0550ae;
-  /* 押せない間も「計算中…」が読めるよう、白い文字との対比を 4.5:1 以上にする */
-  --color-action-disabled: #59636e;
   --color-on-action: #ffffff;
   --color-error: #b42318;
 
@@ -90,11 +88,13 @@ body {
 }
 
 /* 文言の span を同じ升に重ね、ボタンの幅を長い方の文言に合わせる。
-   見せない方は visibility で隠すので、読み上げの名前にも見えている文言だけが入る */
+   見せない方は visibility で隠すので、読み上げの名前にも見えている文言だけが入る。
+   計算中（data-busy）は「中止」にし、枠線だけの見た目にして、押すと別のことが起きると分かるようにする */
 .compare {
   display: grid;
   padding: var(--space-s) var(--space-l);
-  border: none;
+  /* 計算中に付ける枠線の分だけ大きさが変わらないよう、ふだんも同じ太さの枠線を地の色で付ける */
+  border: 1px solid var(--color-action);
   border-radius: var(--radius);
   background: var(--color-action);
   color: var(--color-on-action);
@@ -106,14 +106,17 @@ body {
 
 .compare > span {
   grid-area: 1 / 1;
+  /* 見せていない方の文言が折り返すと、見えている文言の下に空きができるため */
+  white-space: nowrap;
 }
 
-.compare:not(:disabled) .compare-busy,
-.compare:disabled .compare-idle {
+.compare:not([data-busy]) .compare-busy,
+.compare[data-busy] .compare-idle {
   visibility: hidden;
 }
 
-.compare:hover:not(:disabled) {
+.compare:hover {
+  border-color: var(--color-action-hover);
   background: var(--color-action-hover);
 }
 
@@ -122,9 +125,40 @@ body {
   outline-offset: 2px;
 }
 
-.compare:disabled {
-  background: var(--color-action-disabled);
-  cursor: progress;
+.compare[data-busy] {
+  border-color: var(--color-border);
+  background: var(--color-background);
+  color: var(--color-text);
+}
+
+.compare[data-busy]:hover {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+}
+
+/* 計算中だけ、ボタンの下に進み具合のバーと割合を出す */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress[hidden] {
+  display: none;
+}
+
+.progress progress {
+  width: 12rem;
+  accent-color: var(--color-action);
+}
+
+/* 割合の数字の幅を「100%」に合わせ、数字が増えてもバーが動かないようにする */
+#progress-text {
+  min-width: 4ch;
+  text-align: right;
 }
 
 .error {

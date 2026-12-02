@@ -3,7 +3,7 @@ import {
   type Costs,
   DEFAULT_COSTS,
   type DiffOp,
-  MAX_CELLS,
+  MAX_TABLE_CELLS,
   diffTokens,
 } from "./diff";
 import { MIN_LINE_SIMILARITY, diffText } from "./diffText";
@@ -231,19 +231,85 @@ describe("diffText: 距離が同じで一致数だけが違う経路", () => {
 });
 
 describe("diffText: 大きさの上限", () => {
-  it(`組ごとの文字の表のセル数の合計が ${MAX_CELLS} までなら計算する`, () => {
-    // (1000 + 1) × 2 行 と (998 + 1) × 2 行 で、1001 × 2 × 999 × 2 = 3,999,996
-    const result = diffText(lines(2, 1000, "x"), lines(2, 998, "y"));
-    expect(result.ok).toBe(true);
+  it(`いちばん長い行どうしの文字の表が ${MAX_TABLE_CELLS} セルまでなら計算する`, () => {
+    // (1999 + 1) × (1999 + 1) = 4,000,000
+    expect(diffText(lines(1, 1999, "x"), lines(1, 1999, "y")).ok).toBe(true);
   });
 
-  it(`組ごとの文字の表のセル数の合計が ${MAX_CELLS} を超えると計算しない`, () => {
-    // 1001 × 2 × 1000 × 2 = 4,004,000
-    expect(diffText(lines(2, 1000, "x"), lines(2, 999, "y"))).toEqual({
+  it(`いちばん長い行どうしの文字の表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
+    // 短い行が多くあっても、いちばん長い行どうしで数える
+    const a = `${lines(3, 5, "a")}\n${"x".repeat(2000)}`;
+    expect(diffText(a, lines(1, 1999, "y"))).toEqual({
       ok: false,
-      reason: "tooLarge",
-      cellCount: 1001 * 2 * 1000 * 2,
+      reason: "charTable",
+      cellCount: 2001 * 2000,
+      limit: MAX_TABLE_CELLS,
     });
+  });
+
+  it(`行どうしの表が ${MAX_TABLE_CELLS} セルまでなら計算する`, () => {
+    // (1999 + 1) × (1999 + 1) = 4,000,000。等しい行どうしなので、文字の表は作らない
+    expect(diffText(lines(1999, 1, "x"), lines(1999, 1, "x")).ok).toBe(true);
+  });
+
+  it(`行どうしの表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
+    expect(diffText(lines(2000, 1, "x"), lines(1999, 1, "x"))).toEqual({
+      ok: false,
+      reason: "lineTable",
+      cellCount: 2001 * 2000,
+      limit: MAX_TABLE_CELLS,
+    });
+  });
+
+  it("組ごとの文字の表のセル数の合計には上限を設けない", () => {
+    // (1999 + 1) × 1000 行 と (1999 + 1) × 1 行 で、合計 2,000,000,000 セル。
+    // どの表も上限以内なので計算する（等しい行どうしなので、文字の表は作らず、すぐ終わる）
+    expect(diffText(lines(1000, 1999, "x"), lines(1, 1999, "x")).ok).toBe(true);
+  });
+
+  it("両方の上限を超えたときは、1組の文字の表の上限を伝える", () => {
+    const a = `${lines(2000, 1, "a")}\n${"x".repeat(2000)}`;
+    const b = `${lines(1998, 1, "b")}\n${"y".repeat(1999)}`;
+    expect(diffText(a, b)).toMatchObject({ reason: "charTable" });
+  });
+});
+
+describe("diffText: 進み具合", () => {
+  it("行の組を比べるたびに、比べ終えたセル数と合計を渡す", () => {
+    const calls: [number, number][] = [];
+    diffText("ab\nc", "a\nxyz", DEFAULT_COSTS, (done, total) =>
+      calls.push([done, total]),
+    );
+    // A の (行の文字数 + 1) は 3・2、B は 2・4 で、合計は (3 + 2) × (2 + 4) = 30。
+    // 組の順は A の行ごとに B の行を回る: 3×2, 3×4, 2×2, 2×4
+    expect(calls).toEqual([
+      [6, 30],
+      [18, 30],
+      [22, 30],
+      [30, 30],
+    ]);
+  });
+
+  it("文字の表を作らない等しい行の組も、比べ終えたセル数に数える", () => {
+    const calls: [number, number][] = [];
+    diffText("ab\nc", "ab\nxyz", DEFAULT_COSTS, (done, total) =>
+      calls.push([done, total]),
+    );
+    // 1つ目の組（ab と ab）は等しい。A の (行の文字数 + 1) は 3・2、B は 3・4 で、合計は 5 × 7 = 35
+    expect(calls).toEqual([
+      [9, 35],
+      [21, 35],
+      [27, 35],
+      [35, 35],
+    ]);
+  });
+
+  it("上限を超えて計算しないときは、進み具合を渡さない", () => {
+    const calls: number[] = [];
+    diffText("x".repeat(2000), "y".repeat(1999), DEFAULT_COSTS, (done) =>
+      calls.push(done),
+    );
+    expect(calls).toEqual([]);
   });
 });
 

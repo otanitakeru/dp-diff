@@ -1,6 +1,7 @@
 import "./style.css";
-import { MAX_CELLS } from "./diff/diff";
-import { diffText } from "./diff/diffText";
+import type { TooLarge } from "./diff/diff";
+import type { TextDiffResult } from "./diff/diffText";
+import { DiffCancelled, DiffRunner } from "./diffRunner";
 import { buildRows } from "./ui/diffRows";
 import { renderDiff } from "./ui/renderDiff";
 
@@ -13,38 +14,91 @@ function requireElement<T extends Element>(selector: string): T {
 const textA = requireElement<HTMLTextAreaElement>("#text-a");
 const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const compareButton = requireElement<HTMLButtonElement>("#compare");
+const progress = requireElement<HTMLDivElement>("#progress");
+const progressBar = requireElement<HTMLProgressElement>("#progress-bar");
+const progressText = requireElement<HTMLSpanElement>("#progress-text");
 const result = requireElement<HTMLElement>("#result");
 const status = requireElement<HTMLParagraphElement>("#status");
 const error = requireElement<HTMLParagraphElement>("#error");
 const output = requireElement<HTMLDivElement>("#output");
 
 const numberFormat = new Intl.NumberFormat("ja-JP");
+const runner = new DiffRunner();
 
 /**
- * ボタンを押したときだけ計算する。長い入力では計算に時間がかかり、入力のたびに計算すると打つたびに止まるため。
- * 計算は同期で行う。その前に一度描画させ、「計算中…」と押せないボタンを見せる（押せない間の文言は style.css で切り替える）
+ * 計算が続いたとき、ボタンを「中止」にして進み具合を出すまでの時間（ミリ秒）。
+ * ほとんどの計算はこれより早く終わり、すぐ出して消すと表示がちらつくため。
+ * ダブルクリックの2回目で、始めた計算を止めないためでもある
+ */
+const BUSY_DELAY_MS = 300;
+let running = false;
+let busyTimer: number | undefined;
+
+/** 計算中でなければ計算を始め、「中止」を見せていれば中止する。それまでの間に押しても何もしない */
+compareButton.addEventListener("click", () => {
+  if (!running) void compare();
+  else if (compareButton.hasAttribute("data-busy")) runner.cancel();
+});
+
+/**
+ * ボタンを押したときだけ計算する。長い入力では計算に時間がかかり、入力のたびに計算し直すと待たされ続けるため。
+ * 計算中は進み具合を見せる
  */
 async function compare(): Promise<void> {
-  compareButton.disabled = true;
+  setBusy(true);
   status.textContent = "計算中…";
   error.textContent = "";
-  await nextPaint();
 
   try {
-    show(diffText(textA.value, textB.value));
+    show(await runner.run({ a: textA.value, b: textB.value }, showProgress));
+  } catch (cause) {
+    // 中止は失敗ではないので、前の結果はそのまま残す
+    if (cause instanceof DiffCancelled) {
+      status.textContent = "計算を中止しました。";
+      return;
+    }
+    status.textContent = "";
+    error.textContent = "計算に失敗しました。";
+    hideResult();
+    // 原因を開発者ツールで追えるよう、画面に伝えたあとも投げ直す
+    throw cause;
   } finally {
-    compareButton.disabled = false;
-    // 押せなくした間にフォーカスが外れるので、続けて押し直せるよう戻す。スクロールは結果の側に任せる
-    compareButton.focus({ preventScroll: true });
+    setBusy(false);
   }
 }
 
-function show(diff: ReturnType<typeof diffText>): void {
+function setBusy(busy: boolean): void {
+  running = busy;
+  window.clearTimeout(busyTimer);
+  if (busy) {
+    showProgress(0);
+    busyTimer = window.setTimeout(() => showBusy(true), BUSY_DELAY_MS);
+  } else {
+    showBusy(false);
+  }
+}
+
+function showBusy(busy: boolean): void {
+  compareButton.toggleAttribute("data-busy", busy);
+  progress.hidden = !busy;
+}
+
+function showProgress(percent: number): void {
+  progressBar.value = percent;
+  progressText.textContent = `${percent}%`;
+}
+
+/** 超えた上限ごとの文。どこを直せばよいかだけを短く伝える */
+const TOO_LARGE_MESSAGES: Record<TooLarge["reason"], string> = {
+  charTable: "行が長すぎます。短くしてください。",
+  lineTable: "行が多すぎます。減らしてください。",
+};
+
+function show(diff: TextDiffResult): void {
   if (!diff.ok) {
     status.textContent = "";
-    error.textContent = `入力が長すぎるため計算できません（比べる表のマスが合計 ${numberFormat.format(diff.cellCount)} になり、上限の ${numberFormat.format(MAX_CELLS)} を超えています）。入力を短くしてください。`;
-    result.hidden = true;
-    output.replaceChildren();
+    error.textContent = TOO_LARGE_MESSAGES[diff.reason];
+    hideResult();
     return;
   }
   const changed = diff.ops.filter((op) => op.kind !== "match").length;
@@ -58,14 +112,10 @@ function show(diff: ReturnType<typeof diffText>): void {
   result.scrollIntoView({ block: "start" });
 }
 
-/** 次の描画が終わるまで待つ。requestAnimationFrame は描画の直前に呼ばれるので、そのあとにもう一度処理を譲る */
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => setTimeout(resolve, 0));
-  });
+function hideResult(): void {
+  result.hidden = true;
+  output.replaceChildren();
 }
-
-compareButton.addEventListener("click", () => void compare());
 
 /**
  * 左右に並んだ入力欄の片方の高さを変えたら、もう片方も同じ高さにする。左右で同じ行を見比べやすくするため。
