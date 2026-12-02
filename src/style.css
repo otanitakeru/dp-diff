@@ -13,9 +13,8 @@
   --color-on-action: #ffffff;
   --color-error: #b42318;
 
-  /* 違う所の地の色。A 側・B 側で同じ色にし、どちら側の差分かは左右の列で示す。
-     見分けやすい色は人によって違うので、画面の「差分の色」で選べるようにする（下の data-diff-color）。
-     どの色でも、地の上の本文の色（--color-text）との対比は 4.5:1 以上にする */
+  /* 違う所の地の色。比較元・比較先で同じ色にし、どちら側の差分かは置き場所（左右・上下）で示す。
+     地の上の本文の色（--color-text）との対比は 4.5:1 以上にする */
   --color-diff-mark: #aceebb;
 
   --space-xs: 4px;
@@ -33,15 +32,6 @@
   --radius: 6px;
 }
 
-/* 「差分の色」で選んだ色。緑は上の既定値 */
-:root[data-diff-color="blue"] {
-  --color-diff-mark: #b6e3ff;
-}
-
-:root[data-diff-color="orange"] {
-  --color-diff-mark: #ffd6a5;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -55,9 +45,8 @@ body {
   line-height: 1.6;
 }
 
+/* 幅の上限は付けず、画面の横幅をいっぱいに使う。長い行の折り返しを減らし、見比べやすくするため */
 .app {
-  max-width: 1100px;
-  margin: 0 auto;
   padding: var(--space-l) var(--space-m);
   display: grid;
   gap: var(--space-l);
@@ -68,23 +57,16 @@ body {
   font-size: var(--font-size-l);
 }
 
+/* 左右に並べ、狭い画面では上下に並べる（下の @media）。結果の並べ方と同じ幅で切り替える */
 .inputs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-m);
 }
 
-.field {
-  display: grid;
-  gap: var(--space-xs);
-}
-
-.field label {
-  font-size: var(--font-size-s);
-  color: var(--color-text-muted);
-}
-
 .field textarea {
+  /* inline のままだと、行の高さの分のすき間が下にできるため */
+  display: block;
   width: 100%;
   /* 1行1文を十数行並べても、スクロールせずに見渡せる高さ */
   min-height: 22rem;
@@ -107,7 +89,10 @@ body {
   gap: var(--space-s);
 }
 
+/* 文言の span を同じ升に重ね、ボタンの幅を長い方の文言に合わせる。
+   見せない方は visibility で隠すので、読み上げの名前にも見えている文言だけが入る */
 .compare {
+  display: grid;
   padding: var(--space-s) var(--space-l);
   border: none;
   border-radius: var(--radius);
@@ -117,6 +102,15 @@ body {
   font-size: var(--font-size-m);
   font-weight: bold;
   cursor: pointer;
+}
+
+.compare > span {
+  grid-area: 1 / 1;
+}
+
+.compare:not(:disabled) .compare-busy,
+.compare:disabled .compare-idle {
+  visibility: hidden;
 }
 
 .compare:hover:not(:disabled) {
@@ -131,30 +125,6 @@ body {
 .compare:disabled {
   background: var(--color-action-disabled);
   cursor: progress;
-}
-
-/* 差分の色の選択欄 */
-.settings {
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-  font-size: var(--font-size-s);
-  color: var(--color-text-muted);
-}
-
-.settings select {
-  padding: var(--space-xs) var(--space-s);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-background);
-  color: var(--color-text);
-  font-family: var(--font-body);
-  font-size: var(--font-size-s);
-}
-
-.settings select:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
 }
 
 .error {
@@ -180,7 +150,8 @@ body {
   border: 0;
 }
 
-/* 差分の表。左に比較元、右に比較先を並べ、それぞれ 行番号・本文 の2列 */
+/* 差分の表。左右の表（.diff-side-by-side）は比較元・比較先の「行番号・本文」を2組、
+   上下の表（.diff-stacked の中）は片側の1組を持つ */
 .diff {
   width: 100%;
   border-collapse: collapse;
@@ -190,30 +161,14 @@ body {
   font-size: var(--font-size-m);
 }
 
-/* 表の見出しは狭い画面でだけ見せる。広い画面では左右の位置で分かるので、読み上げにだけ伝える */
-@media (min-width: 601px) {
-  .diff thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-.diff th {
-  padding: var(--space-xs) var(--space-s);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
-  font-weight: normal;
-  color: var(--color-text-muted);
-  text-align: left;
-}
-
-.diff th + th,
 .diff-side-b {
   border-left: 1px solid var(--color-border);
+}
+
+/* 上下の並べ方は狭い画面でだけ見せる（下の @media） */
+.diff-stacked {
+  display: none;
+  gap: var(--space-m);
 }
 
 .diff td {
@@ -230,7 +185,7 @@ body {
 }
 
 /* 行番号の列は、いちばん大きい行番号の桁数（renderDiff.ts が --diff-number-digits に入れる）と左右の余白の幅。
-   残りを比較元と比較先の本文で半分ずつ使う */
+   残りを本文に使う（左右の表では、比較元と比較先で半分ずつ） */
 .diff-col-number {
   width: calc(var(--diff-number-digits) * 1ch + 2 * var(--space-xs));
 }
@@ -247,9 +202,22 @@ body {
   text-decoration: none;
 }
 
-/* 狭い画面では入力欄が縦に並ぶので、ボタンと結果が下に離れすぎないよう低くする */
+/* 狭い画面では、入力欄も結果も、比較元を上・比較先を下に並べる。左右に並べると本文の列が細くなりすぎるため。
+   入力欄は、ボタンと結果が下に離れすぎないよう低くする */
 @media (max-width: 600px) {
+  .inputs {
+    grid-template-columns: 1fr;
+  }
+
   .field textarea {
     min-height: 10rem;
+  }
+
+  .diff-side-by-side {
+    display: none;
+  }
+
+  .diff-stacked {
+    display: grid;
   }
 }
