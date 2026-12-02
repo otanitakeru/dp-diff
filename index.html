@@ -9,9 +9,6 @@
     <main class="app">
       <header class="intro">
         <h1>DP Diff</h1>
-        <p>
-          2つの文章を1行に1文ずつ入力し、「差分を表示」を押すと、違う所を色分けして並べます。
-        </p>
       </header>
 
       <div class="settings">
@@ -25,7 +22,7 @@
 
       <div class="inputs">
         <div class="field">
-          <label for="text-a">A（比べる元）</label>
+          <label for="text-a">A</label>
           <textarea
             id="text-a"
             spellcheck="false"
@@ -33,7 +30,7 @@
           ></textarea>
         </div>
         <div class="field">
-          <label for="text-b">B（比べる先）</label>
+          <label for="text-b">B</label>
           <textarea
             id="text-b"
             spellcheck="false"
@@ -44,16 +41,13 @@
 
       <div class="actions">
         <button type="button" class="compare" id="compare">差分を表示</button>
-        <!-- 読み上げに結果を伝える所。初めから置いておかないと、最初の更新が読まれないことがあるため hidden の外に置く -->
-        <p class="status" id="status" role="status"></p>
+        <!-- 読み上げに結果を伝える所。画面では表そのものが結果を示すので見せず、読み上げにだけ伝える。
+             初めから置いておかないと、最初の更新が読まれないことがあるため hidden の外に置く -->
+        <p class="visually-hidden" id="status" role="status"></p>
         <p class="error" id="error" role="alert"></p>
       </div>
 
       <section class="result" id="result" aria-label="差分" hidden>
-        <p class="legend">
-          <span class="diff-mark">色の付いた所</span
-          >が、もう一方にない文字です。
-        </p>
         <div class="output" id="output"></div>
       </section>
     </main>
