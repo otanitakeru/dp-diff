@@ -1,7 +1,7 @@
 import "./style.css";
 import type { TooLarge } from "./diff/diff";
 import type { TextDiffResult } from "./diff/diffText";
-import type { DiffRequest } from "./diffWorker";
+import { DiffCancelled, DiffRunner } from "./diffRunner";
 import { buildRows } from "./ui/diffRows";
 import { renderDiff } from "./ui/renderDiff";
 
@@ -14,85 +14,55 @@ function requireElement<T extends Element>(selector: string): T {
 const textA = requireElement<HTMLTextAreaElement>("#text-a");
 const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const compareButton = requireElement<HTMLButtonElement>("#compare");
+const cancelButton = requireElement<HTMLButtonElement>("#cancel");
 const result = requireElement<HTMLElement>("#result");
 const status = requireElement<HTMLParagraphElement>("#status");
 const error = requireElement<HTMLParagraphElement>("#error");
 const output = requireElement<HTMLDivElement>("#output");
 
 const numberFormat = new Intl.NumberFormat("ja-JP");
-
-const worker = new Worker(new URL("./diffWorker.ts", import.meta.url), {
-  type: "module",
-});
+const runner = new DiffRunner();
 
 /**
- * ボタンを押したときだけ計算する。長い入力では計算に数秒かかり、入力のたびに計算し直すと待たされ続けるため。
- * 計算中はボタンを押せなくし、文言を「計算中…」にする（文言は style.css で切り替える）。
- * そのため、計算は一度に1つだけ動く
+ * ボタンを押したときだけ計算する。長い入力では計算に時間がかかり、入力のたびに計算し直すと待たされ続けるため。
+ * 計算中は「差分を表示」を押せなくし（文言は style.css で「計算中…」に切り替える）、代わりに「中止」を出す
  */
 async function compare(): Promise<void> {
-  compareButton.disabled = true;
+  setBusy(true);
   status.textContent = "計算中…";
   error.textContent = "";
 
   try {
-    show(await runDiff({ a: textA.value, b: textB.value }));
+    show(await runner.run({ a: textA.value, b: textB.value }));
   } catch (cause) {
+    // 中止は失敗ではないので、前の結果はそのまま残す
+    if (cause instanceof DiffCancelled) {
+      status.textContent = "計算を中止しました。";
+      return;
+    }
     status.textContent = "";
     error.textContent = "差分の計算に失敗しました。";
     hideResult();
     // 原因を開発者ツールで追えるよう、画面に伝えたあとも投げ直す
     throw cause;
   } finally {
-    compareButton.disabled = false;
-    // 押せなくした間にフォーカスが外れるので、続けて押し直せるよう戻す。スクロールは結果の側に任せる
-    compareButton.focus({ preventScroll: true });
+    const lostFocus =
+      document.activeElement === cancelButton ||
+      document.activeElement === document.body ||
+      document.activeElement === null;
+    setBusy(false);
+    // 押せなくした「差分を表示」・消した「中止」からフォーカスが外れたときだけ、続けて押し直せるよう戻す。
+    // 待つ間に入力欄などへ移した人のフォーカスは奪わない。スクロールは結果の側に任せる
+    if (lostFocus) compareButton.focus({ preventScroll: true });
   }
 }
 
-/** 待っている計算の依頼。計算は一度に1つだけなので、Worker から届く返事は常にこの依頼のもの */
-let pending: {
-  resolve: (result: TextDiffResult) => void;
-  reject: (reason: Error) => void;
-} | null = null;
-/** Worker が使えなくなった理由。読み込みの失敗は依頼の前にも起きるので、あとの依頼で伝えられるよう覚えておく */
-let workerFailure: Error | null = null;
-
-worker.addEventListener("message", (event: MessageEvent<TextDiffResult>) =>
-  settle((request) => request.resolve(event.data)),
-);
-worker.addEventListener("messageerror", () =>
-  fail(new Error("差分の計算の結果を受け取れませんでした")),
-);
-worker.addEventListener("error", (event) => {
-  // 読み込みの失敗で届くのは ErrorEvent ではなく、message を持たない
-  const detail = event instanceof ErrorEvent ? event.message : "";
-  fail(
-    new Error(
-      `差分の計算で失敗しました: ${detail || "Worker を読み込めませんでした"}`,
-    ),
-  );
-});
-
-function fail(reason: Error): void {
-  if (pending) settle((request) => request.reject(reason));
-  else workerFailure = reason;
-}
-
-function settle(finish: (request: NonNullable<typeof pending>) => void): void {
-  if (!pending) throw new Error("依頼していない計算の結果が届きました");
-  const request = pending;
-  pending = null;
-  finish(request);
-}
-
-/** Worker に計算させ、結果を待つ */
-function runDiff(request: DiffRequest): Promise<TextDiffResult> {
-  if (workerFailure) return Promise.reject(workerFailure);
-  return new Promise((resolve, reject) => {
-    pending = { resolve, reject };
-    worker.postMessage(request);
-  });
+function setBusy(busy: boolean): void {
+  const hadFocus = document.activeElement === compareButton;
+  compareButton.disabled = busy;
+  cancelButton.hidden = !busy;
+  // 押せなくした「差分を表示」に代わって、キーボードでもすぐ中止できるようにする
+  if (busy && hadFocus) cancelButton.focus({ preventScroll: true });
 }
 
 /** 超えた上限ごとの、何が大きすぎるかと、どう短くすればよいか */
@@ -109,11 +79,6 @@ const TOO_LARGE_MESSAGES: Record<
     what: "行が多すぎる",
     table: "行どうしの表",
     fix: "行の数を減らしてください。",
-  },
-  totalCells: {
-    what: "入力が長すぎる",
-    table: "比べる表の合計",
-    fix: "入力を短くしてください。",
   },
 };
 
@@ -142,6 +107,7 @@ function hideResult(): void {
 }
 
 compareButton.addEventListener("click", () => void compare());
+cancelButton.addEventListener("click", () => runner.cancel());
 
 /**
  * 左右に並んだ入力欄の片方の高さを変えたら、もう片方も同じ高さにする。左右で同じ行を見比べやすくするため。

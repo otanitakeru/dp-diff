@@ -16,11 +16,11 @@ export const MAX_TABLE_CELLS = 4_000_000;
 
 /**
  * 上限を超えたため計算しなかったときの結果。
- * reason は超えた上限: 1組の文字の表（charTable）、行どうしの表（lineTable）、表のセル数の合計（totalCells）
+ * reason は超えた上限: 1組の文字の表（charTable）、行どうしの表（lineTable）
  */
 export interface TooLarge {
   ok: false;
-  reason: "charTable" | "lineTable" | "totalCells";
+  reason: "charTable" | "lineTable";
   cellCount: number;
   limit: number;
 }

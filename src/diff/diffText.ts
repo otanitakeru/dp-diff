@@ -27,9 +27,6 @@ export type TextDiffResult =
     }
   | TooLarge;
 
-/** 組ごとの文字の表のセル数の合計の上限。計算の時間を抑える。決まりは docs/algorithm.md の「大きさの上限」 */
-export const MAX_TOTAL_CELLS = 100_000_000;
-
 /**
  * 2つのテキストの行どうしを対応づけ、置換になった行の中を文字で比べる。
  * 行の置換のコストは2行の文字の距離にし、似ている行どうしを対にする。似ていない行どうしは置換にしない。
@@ -110,8 +107,9 @@ function isSimilar(matches: number, lengthA: number, lengthB: number): boolean {
 }
 
 /**
- * 上限を超えていれば、超えた上限を返す。メモリの上限（1つの表）を先に確かめる。
- * いくつも超えたときに、長すぎる行・多すぎる行のように、短くすべき所がはっきりする方を伝えるため
+ * 1つの表が上限を超えていれば、超えた上限を返す。計算の時間（表のセル数の合計）には上限を設けない。
+ * 時間がかかっても画面は固まらず、待つのをやめたければ中止できるため。決まりは docs/algorithm.md の「大きさの上限」。
+ * 両方を超えたときは1組の文字の表を伝える。長すぎる行を短くすれば済むことが多く、直す所が絞れるため
  */
 function checkSize(
   charsA: readonly (readonly string[])[],
@@ -132,13 +130,6 @@ function checkSize(
   const lineTable = (charsA.length + 1) * (charsB.length + 1);
   if (lineTable > MAX_TABLE_CELLS)
     return tooLarge("lineTable", lineTable, MAX_TABLE_CELLS);
-
-  // 組ごとの文字の表のセル数 (|a_i| + 1) × (|b_j| + 1) の合計は、A・B それぞれの (行の文字数 + 1) の和の積になる
-  const sumA = charsA.reduce((sum, chars) => sum + chars.length + 1, 0);
-  const sumB = charsB.reduce((sum, chars) => sum + chars.length + 1, 0);
-  const total = sumA * sumB;
-  if (total > MAX_TOTAL_CELLS)
-    return tooLarge("totalCells", total, MAX_TOTAL_CELLS);
   return null;
 }
 

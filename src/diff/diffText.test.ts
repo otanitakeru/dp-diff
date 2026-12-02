@@ -6,7 +6,7 @@ import {
   MAX_TABLE_CELLS,
   diffTokens,
 } from "./diff";
-import { MAX_TOTAL_CELLS, MIN_LINE_SIMILARITY, diffText } from "./diffText";
+import { MIN_LINE_SIMILARITY, diffText } from "./diffText";
 
 function describeOps(ops: readonly DiffOp[]): string {
   return ops
@@ -261,26 +261,16 @@ describe("diffText: 大きさの上限", () => {
     });
   });
 
-  it(`組ごとの文字の表のセル数の合計が ${MAX_TOTAL_CELLS} までなら計算する`, () => {
-    // (999 + 1) × 100 行 と (999 + 1) × 1 行 で、100,000 × 1,000 = 100,000,000。
-    // 等しい行どうしなので文字の表は作らないが、合計には数える
-    expect(diffText(lines(100, 999, "x"), lines(1, 999, "x")).ok).toBe(true);
+  it("組ごとの文字の表のセル数の合計には上限を設けない", () => {
+    // (1999 + 1) × 1000 行 と (1999 + 1) × 1 行 で、合計 2,000,000,000 セル。
+    // どの表も上限以内なので計算する（等しい行どうしなので、文字の表は作らず、すぐ終わる）
+    expect(diffText(lines(1000, 1999, "x"), lines(1, 1999, "x")).ok).toBe(true);
   });
 
-  it(`組ごとの文字の表のセル数の合計が ${MAX_TOTAL_CELLS} を超えると計算しない`, () => {
-    // 100,000 × (1000 + 1) = 100,100,000
-    expect(diffText(lines(100, 999, "x"), lines(1, 1000, "x"))).toEqual({
-      ok: false,
-      reason: "totalCells",
-      cellCount: 100_000 * 1001,
-      limit: MAX_TOTAL_CELLS,
-    });
-  });
-
-  it("メモリの上限を、合計の上限より先に確かめる", () => {
-    // 20,000 字の1行どうしは、1組の文字の表（約4億セル）も合計も上限を超える
-    const long = "x".repeat(20_000);
-    expect(diffText(long, long)).toMatchObject({ reason: "charTable" });
+  it("両方の上限を超えたときは、1組の文字の表の上限を伝える", () => {
+    const a = `${lines(2000, 1, "a")}\n${"x".repeat(2000)}`;
+    const b = `${lines(1998, 1, "b")}\n${"y".repeat(1999)}`;
+    expect(diffText(a, b)).toMatchObject({ reason: "charTable" });
   });
 });
 

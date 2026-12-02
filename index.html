@@ -32,11 +32,14 @@
       </div>
 
       <div class="actions">
-        <!-- 2つの文言を重ねて置き、片方だけを見せる。文言を入れ替えると、文字数の違いでボタンの幅が変わるため -->
-        <button type="button" class="compare" id="compare">
-          <span class="compare-idle">差分を表示</span>
-          <span class="compare-busy">計算中…</span>
-        </button>
+        <div class="buttons">
+          <!-- 2つの文言を重ねて置き、片方だけを見せる。文言を入れ替えると、文字数の違いでボタンの幅が変わるため -->
+          <button type="button" class="compare" id="compare">
+            <span class="compare-idle">差分を表示</span>
+            <span class="compare-busy">計算中…</span>
+          </button>
+          <button type="button" class="cancel" id="cancel" hidden>中止</button>
+        </div>
         <!-- 読み上げに結果を伝える所。画面では表そのものが結果を示すので見せず、読み上げにだけ伝える。
              初めから置いておかないと、最初の更新が読まれないことがあるため hidden の外に置く -->
         <p class="visually-hidden" id="status" role="status"></p>
