@@ -29,7 +29,6 @@
 
   --font-body:
     system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   --radius: 6px;
 }
@@ -64,19 +63,9 @@ body {
   gap: var(--space-l);
 }
 
-.intro {
-  display: grid;
-  gap: var(--space-xs);
-}
-
 .intro h1 {
   margin: 0;
   font-size: var(--font-size-l);
-}
-
-.intro p {
-  margin: 0;
-  color: var(--color-text-muted);
 }
 
 .inputs {
@@ -102,7 +91,7 @@ body {
   padding: var(--space-s);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
   font-size: var(--font-size-m);
   resize: vertical;
 }
@@ -116,12 +105,6 @@ body {
   display: grid;
   justify-items: center;
   gap: var(--space-s);
-}
-
-.status {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-s);
 }
 
 .compare {
@@ -148,23 +131,6 @@ body {
 .compare:disabled {
   background: var(--color-action-disabled);
   cursor: progress;
-}
-
-.result {
-  display: grid;
-  gap: var(--space-s);
-}
-
-/* display を指定した要素では、hidden 属性だけでは消えないため */
-.result[hidden] {
-  display: none;
-}
-
-/* 色の見方。差分の表と同じクラスで示す */
-.legend {
-  margin: 0;
-  font-size: var(--font-size-s);
-  color: var(--color-text-muted);
 }
 
 /* 差分の色の選択欄 */
@@ -201,21 +167,45 @@ body {
   color: var(--color-text-muted);
 }
 
-/* 差分の表。左に A、右に B を並べ、それぞれ 行番号・記号・本文 の3列 */
+/* 画面には見せず、読み上げにだけ伝える */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 差分の表。左に比較元、右に比較先を並べ、それぞれ 行番号・本文 の2列 */
 .diff {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
   border: 1px solid var(--color-border);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-s);
+  font-family: var(--font-body);
+  font-size: var(--font-size-m);
+}
+
+/* 表の見出しは狭い画面でだけ見せる。広い画面では左右の位置で分かるので、読み上げにだけ伝える */
+@media (min-width: 601px) {
+  .diff thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .diff th {
   padding: var(--space-xs) var(--space-s);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
-  font-family: var(--font-body);
   font-weight: normal;
   color: var(--color-text-muted);
   text-align: left;
@@ -234,12 +224,15 @@ body {
 .diff-number {
   color: var(--color-text-muted);
   text-align: right;
+  /* 桁の幅をそろえ、下の列幅の計算（1桁 = 1ch）に合わせる */
+  font-variant-numeric: tabular-nums;
   user-select: none;
 }
 
-/* 行番号は 5 桁が収まる幅。残りを A と B の本文で半分ずつ使う */
+/* 行番号の列は、いちばん大きい行番号の桁数（renderDiff.ts が --diff-number-digits に入れる）と左右の余白の幅。
+   残りを比較元と比較先の本文で半分ずつ使う */
 .diff-col-number {
-  width: 6ch;
+  width: calc(var(--diff-number-digits) * 1ch + 2 * var(--space-xs));
 }
 
 .diff-text {
@@ -247,22 +240,16 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* 違う所。差分の表（del・ins）でも色の見方でも同じクラスを使う。
-   del・ins の既定の取り消し線・下線は付けず、色だけで示す */
+/* 違う所（del・ins）。既定の取り消し線・下線は付けず、色だけで示す */
 .diff-mark {
   background: var(--color-diff-mark);
   color: inherit;
   text-decoration: none;
 }
 
-/* 狭い画面では入力欄が縦に並ぶので、ボタンと結果が下に離れすぎないよう低くする。
-   本文の列も細くなるので、行番号の列を3桁分に狭める */
+/* 狭い画面では入力欄が縦に並ぶので、ボタンと結果が下に離れすぎないよう低くする */
 @media (max-width: 600px) {
   .field textarea {
     min-height: 10rem;
-  }
-
-  .diff-col-number {
-    width: 4ch;
   }
 }

@@ -11,7 +11,7 @@ const SEGMENT_TAGS: Record<SegmentKind, "del" | "ins" | null> = {
 };
 
 /**
- * 差分を、左に A・右に B を並べた表にする。
+ * 差分を、左に比較元（A）・右に比較先（B）を並べた表にする。
  * 入力は textContent で入れ、HTML として解釈しない
  */
 export function renderDiffTable(rows: readonly Row[]): HTMLElement {
@@ -24,6 +24,16 @@ export function renderDiffTable(rows: readonly Row[]): HTMLElement {
 
   const table = document.createElement("table");
   table.className = "diff";
+  // 行番号の列は、いちばん大きい行番号が収まるだけの幅にする。広く取ると、本文が字下げされたように見えるため
+  // 行が多いと引数の数に上限のある Math.max(...) は使えないので、reduce で求める
+  const maxLineNumber = rows.reduce(
+    (max, { a, b }) => Math.max(max, a?.lineNumber ?? 0, b?.lineNumber ?? 0),
+    0,
+  );
+  table.style.setProperty(
+    "--diff-number-digits",
+    String(String(maxLineNumber).length),
+  );
 
   // 見出しの行は2列をまとめたセルなので、列幅はセルではなく colgroup で決める（固定レイアウトは最初の行で幅を決めるため）
   const columns = document.createElement("colgroup");
@@ -36,8 +46,9 @@ export function renderDiffTable(rows: readonly Row[]): HTMLElement {
   }
   table.append(columns);
 
+  // 広い画面では左右の位置で分かるので見出しを見せず、読み上げにだけ伝える。見せるのは狭い画面だけ（style.css）
   const head = table.createTHead().insertRow();
-  for (const label of ["A", "B"]) {
+  for (const label of ["比較元", "比較先"]) {
     const cell = document.createElement("th");
     cell.colSpan = 2;
     cell.scope = "colgroup";
