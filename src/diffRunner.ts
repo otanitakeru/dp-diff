@@ -1,5 +1,5 @@
 import type { TextDiffResult } from "./diff/diffText";
-import type { DiffRequest } from "./diffWorker";
+import type { DiffMessage, DiffRequest } from "./diffWorker";
 
 /** 中止したため結果が出なかったことを示す。失敗と分けて扱えるよう、別の型にする */
 export class DiffCancelled extends Error {
@@ -12,10 +12,11 @@ export class DiffCancelled extends Error {
 interface Pending {
   resolve: (result: TextDiffResult) => void;
   reject: (reason: Error) => void;
+  onProgress: (percent: number) => void;
 }
 
 /**
- * 差分の計算を Web Worker で行い、結果を待つ。計算は一度に1つだけ受け付ける（画面は計算中に「差分を表示」を押せなくする）。
+ * 差分の計算を Web Worker で行い、結果を待つ。計算は一度に1つだけ受け付ける（画面は計算中、ボタンを「中止」に変える）。
  * 中止は、Worker を止めて作り直して行う。計算は途中で止まる所を持たない1つの関数なので、外から止めるほかないため
  */
 export class DiffRunner {
@@ -27,12 +28,16 @@ export class DiffRunner {
     this.worker = this.createWorker();
   }
 
-  run(request: DiffRequest): Promise<TextDiffResult> {
+  /** onProgress には、計算の途中で進み具合（0〜100 の整数）を渡す */
+  run(
+    request: DiffRequest,
+    onProgress: (percent: number) => void,
+  ): Promise<TextDiffResult> {
     if (this.pending)
       throw new Error("前の計算が終わる前に、次の計算を頼みました");
     const worker = (this.worker ??= this.createWorker());
     return new Promise((resolve, reject) => {
-      this.pending = { resolve, reject };
+      this.pending = { resolve, reject, onProgress };
       worker.postMessage(request);
     });
   }
@@ -52,8 +57,10 @@ export class DiffRunner {
     const isCurrent = () => worker === this.worker;
     worker.addEventListener(
       "message",
-      (event: MessageEvent<TextDiffResult>) => {
-        if (isCurrent()) this.settle().resolve(event.data);
+      ({ data }: MessageEvent<DiffMessage>) => {
+        if (!isCurrent()) return;
+        if (data.kind === "progress") this.pending?.onProgress(data.percent);
+        else this.settle().resolve(data.result);
       },
     );
     worker.addEventListener("messageerror", () => {

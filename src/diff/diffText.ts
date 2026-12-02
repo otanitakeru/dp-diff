@@ -30,12 +30,15 @@ export type TextDiffResult =
 /**
  * 2つのテキストの行どうしを対応づけ、置換になった行の中を文字で比べる。
  * 行の置換のコストは2行の文字の距離にし、似ている行どうしを対にする。似ていない行どうしは置換にしない。
- * 決まりは docs/algorithm.md の「行のコスト」
+ * 決まりは docs/algorithm.md の「行のコスト」。
+ * onProgress には、行の組を1つ比べるたびに、比べ終えた文字の表のセル数と、その合計を渡す。
+ * 時間のほとんどは行の組の比較にかかるので、そのあとの行どうしの比較は数えない
  */
 export function diffText(
   a: string,
   b: string,
   costs: Costs = DEFAULT_COSTS,
+  onProgress?: (doneCells: number, totalCells: number) => void,
 ): TextDiffResult {
   assertValidCosts(costs);
   const linesA = splitLines(a);
@@ -51,22 +54,28 @@ export function diffText(
   // 似ていない組は距離を無限大にし、行どうしの DP で対角を選べなくする（削除・挿入の経路は常に有限なので、必ずそちらになる）
   const pairDistance = new Float64Array(linesA.length * linesB.length);
   const pairMatches = new Int32Array(linesA.length * linesB.length);
+  // 組ごとの文字の表のセル数 (|a_i| + 1) × (|b_j| + 1) の合計は、A・B それぞれの (行の文字数 + 1) の和の積になる。
+  // 表を作らない等しい行の組も数える（その分は一度に進む）
+  const totalCells = cellSum(charsA) * cellSum(charsB);
+  let doneCells = 0;
   charsA.forEach((lineA, i) => {
     charsB.forEach((lineB, j) => {
       const pair = i * linesB.length + j;
       if (linesA[i] === linesB[j]) {
         pairMatches[pair] = lineA.length;
-        return;
+      } else {
+        const { distance, matches } = align(
+          lineA.length,
+          lineB.length,
+          charStepCosts(lineA, lineB, costs),
+        );
+        pairDistance[pair] = isSimilar(matches, lineA.length, lineB.length)
+          ? distance
+          : Infinity;
+        pairMatches[pair] = matches;
       }
-      const { distance, matches } = align(
-        lineA.length,
-        lineB.length,
-        charStepCosts(lineA, lineB, costs),
-      );
-      pairDistance[pair] = isSimilar(matches, lineA.length, lineB.length)
-        ? distance
-        : Infinity;
-      pairMatches[pair] = matches;
+      doneCells += (lineA.length + 1) * (lineB.length + 1);
+      onProgress?.(doneCells, totalCells);
     });
   });
 
@@ -131,6 +140,10 @@ function checkSize(
   if (lineTable > MAX_TABLE_CELLS)
     return tooLarge("lineTable", lineTable, MAX_TABLE_CELLS);
   return null;
+}
+
+function cellSum(lines: readonly (readonly string[])[]): number {
+  return lines.reduce((sum, chars) => sum + chars.length + 1, 0);
 }
 
 function tooLarge(

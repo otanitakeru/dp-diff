@@ -14,7 +14,9 @@ function requireElement<T extends Element>(selector: string): T {
 const textA = requireElement<HTMLTextAreaElement>("#text-a");
 const textB = requireElement<HTMLTextAreaElement>("#text-b");
 const compareButton = requireElement<HTMLButtonElement>("#compare");
-const cancelButton = requireElement<HTMLButtonElement>("#cancel");
+const progress = requireElement<HTMLDivElement>("#progress");
+const progressBar = requireElement<HTMLProgressElement>("#progress-bar");
+const progressText = requireElement<HTMLSpanElement>("#progress-text");
 const result = requireElement<HTMLElement>("#result");
 const status = requireElement<HTMLParagraphElement>("#status");
 const error = requireElement<HTMLParagraphElement>("#error");
@@ -24,8 +26,23 @@ const numberFormat = new Intl.NumberFormat("ja-JP");
 const runner = new DiffRunner();
 
 /**
+ * 計算が続いたとき、ボタンを「中止」にして進み具合を出すまでの時間（ミリ秒）。
+ * ほとんどの計算はこれより早く終わり、すぐ出して消すと表示がちらつくため。
+ * ダブルクリックの2回目で、始めた計算を止めないためでもある
+ */
+const BUSY_DELAY_MS = 300;
+let running = false;
+let busyTimer: number | undefined;
+
+/** 計算中でなければ計算を始め、「中止」を見せていれば中止する。それまでの間に押しても何もしない */
+compareButton.addEventListener("click", () => {
+  if (!running) void compare();
+  else if (compareButton.hasAttribute("data-busy")) runner.cancel();
+});
+
+/**
  * ボタンを押したときだけ計算する。長い入力では計算に時間がかかり、入力のたびに計算し直すと待たされ続けるため。
- * 計算中は「差分を表示」を押せなくし（文言は style.css で「計算中…」に切り替える）、代わりに「中止」を出す
+ * 計算中は進み具合を見せる
  */
 async function compare(): Promise<void> {
   setBusy(true);
@@ -33,7 +50,7 @@ async function compare(): Promise<void> {
   error.textContent = "";
 
   try {
-    show(await runner.run({ a: textA.value, b: textB.value }));
+    show(await runner.run({ a: textA.value, b: textB.value }, showProgress));
   } catch (cause) {
     // 中止は失敗ではないので、前の結果はそのまま残す
     if (cause instanceof DiffCancelled) {
@@ -41,52 +58,46 @@ async function compare(): Promise<void> {
       return;
     }
     status.textContent = "";
-    error.textContent = "差分の計算に失敗しました。";
+    error.textContent = "計算に失敗しました。";
     hideResult();
     // 原因を開発者ツールで追えるよう、画面に伝えたあとも投げ直す
     throw cause;
   } finally {
-    const lostFocus =
-      document.activeElement === cancelButton ||
-      document.activeElement === document.body ||
-      document.activeElement === null;
     setBusy(false);
-    // 押せなくした「差分を表示」・消した「中止」からフォーカスが外れたときだけ、続けて押し直せるよう戻す。
-    // 待つ間に入力欄などへ移した人のフォーカスは奪わない。スクロールは結果の側に任せる
-    if (lostFocus) compareButton.focus({ preventScroll: true });
   }
 }
 
 function setBusy(busy: boolean): void {
-  const hadFocus = document.activeElement === compareButton;
-  compareButton.disabled = busy;
-  cancelButton.hidden = !busy;
-  // 押せなくした「差分を表示」に代わって、キーボードでもすぐ中止できるようにする
-  if (busy && hadFocus) cancelButton.focus({ preventScroll: true });
+  running = busy;
+  window.clearTimeout(busyTimer);
+  if (busy) {
+    showProgress(0);
+    busyTimer = window.setTimeout(() => showBusy(true), BUSY_DELAY_MS);
+  } else {
+    showBusy(false);
+  }
 }
 
-/** 超えた上限ごとの、何が大きすぎるかと、どう短くすればよいか */
-const TOO_LARGE_MESSAGES: Record<
-  TooLarge["reason"],
-  { what: string; table: string; fix: string }
-> = {
-  charTable: {
-    what: "行が長すぎる",
-    table: "いちばん長い行どうしの表",
-    fix: "長い行を短くするか、いくつかの行に分けてください。",
-  },
-  lineTable: {
-    what: "行が多すぎる",
-    table: "行どうしの表",
-    fix: "行の数を減らしてください。",
-  },
+function showBusy(busy: boolean): void {
+  compareButton.toggleAttribute("data-busy", busy);
+  progress.hidden = !busy;
+}
+
+function showProgress(percent: number): void {
+  progressBar.value = percent;
+  progressText.textContent = `${percent}%`;
+}
+
+/** 超えた上限ごとの文。どこを直せばよいかだけを短く伝える */
+const TOO_LARGE_MESSAGES: Record<TooLarge["reason"], string> = {
+  charTable: "行が長すぎます。短くしてください。",
+  lineTable: "行が多すぎます。減らしてください。",
 };
 
 function show(diff: TextDiffResult): void {
   if (!diff.ok) {
-    const { what, table, fix } = TOO_LARGE_MESSAGES[diff.reason];
     status.textContent = "";
-    error.textContent = `${what}ため計算できません（${table}が ${numberFormat.format(diff.cellCount)} マスになり、上限の ${numberFormat.format(diff.limit)} を超えています）。${fix}`;
+    error.textContent = TOO_LARGE_MESSAGES[diff.reason];
     hideResult();
     return;
   }
@@ -105,9 +116,6 @@ function hideResult(): void {
   result.hidden = true;
   output.replaceChildren();
 }
-
-compareButton.addEventListener("click", () => void compare());
-cancelButton.addEventListener("click", () => runner.cancel());
 
 /**
  * 左右に並んだ入力欄の片方の高さを変えたら、もう片方も同じ高さにする。左右で同じ行を見比べやすくするため。

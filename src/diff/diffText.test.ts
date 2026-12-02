@@ -274,6 +274,45 @@ describe("diffText: 大きさの上限", () => {
   });
 });
 
+describe("diffText: 進み具合", () => {
+  it("行の組を比べるたびに、比べ終えたセル数と合計を渡す", () => {
+    const calls: [number, number][] = [];
+    diffText("ab\nc", "a\nxyz", DEFAULT_COSTS, (done, total) =>
+      calls.push([done, total]),
+    );
+    // A の (行の文字数 + 1) は 3・2、B は 2・4 で、合計は (3 + 2) × (2 + 4) = 30。
+    // 組の順は A の行ごとに B の行を回る: 3×2, 3×4, 2×2, 2×4
+    expect(calls).toEqual([
+      [6, 30],
+      [18, 30],
+      [22, 30],
+      [30, 30],
+    ]);
+  });
+
+  it("文字の表を作らない等しい行の組も、比べ終えたセル数に数える", () => {
+    const calls: [number, number][] = [];
+    diffText("ab\nc", "ab\nxyz", DEFAULT_COSTS, (done, total) =>
+      calls.push([done, total]),
+    );
+    // 1つ目の組（ab と ab）は等しい。A の (行の文字数 + 1) は 3・2、B は 3・4 で、合計は 5 × 7 = 35
+    expect(calls).toEqual([
+      [9, 35],
+      [21, 35],
+      [27, 35],
+      [35, 35],
+    ]);
+  });
+
+  it("上限を超えて計算しないときは、進み具合を渡さない", () => {
+    const calls: number[] = [];
+    diffText("x".repeat(2000), "y".repeat(1999), DEFAULT_COSTS, (done) =>
+      calls.push(done),
+    );
+    expect(calls).toEqual([]);
+  });
+});
+
 function lines(count: number, length: number, char: string): string {
   return Array.from({ length: count }, () => char.repeat(length)).join("\n");
 }
