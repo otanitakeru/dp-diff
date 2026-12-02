@@ -11,18 +11,10 @@
         <h1>DP Diff</h1>
       </header>
 
-      <div class="settings">
-        <label for="diff-color">差分の色（見やすい色を選べます）</label>
-        <select id="diff-color">
-          <option value="green">緑</option>
-          <option value="blue">青</option>
-          <option value="orange">オレンジ</option>
-        </select>
-      </div>
-
+      <!-- 比較元が左（狭い画面では上）、比較先が右（下）なのは位置で分かるので、ラベルは画面に見せず読み上げにだけ伝える -->
       <div class="inputs">
         <div class="field">
-          <label for="text-a">A</label>
+          <label class="visually-hidden" for="text-a">比較元</label>
           <textarea
             id="text-a"
             spellcheck="false"
@@ -30,7 +22,7 @@
           ></textarea>
         </div>
         <div class="field">
-          <label for="text-b">B</label>
+          <label class="visually-hidden" for="text-b">比較先</label>
           <textarea
             id="text-b"
             spellcheck="false"
@@ -40,7 +32,11 @@
       </div>
 
       <div class="actions">
-        <button type="button" class="compare" id="compare">差分を表示</button>
+        <!-- 2つの文言を重ねて置き、片方だけを見せる。文言を入れ替えると、文字数の違いでボタンの幅が変わるため -->
+        <button type="button" class="compare" id="compare">
+          <span class="compare-idle">差分を表示</span>
+          <span class="compare-busy">計算中…</span>
+        </button>
         <!-- 読み上げに結果を伝える所。画面では表そのものが結果を示すので見せず、読み上げにだけ伝える。
              初めから置いておかないと、最初の更新が読まれないことがあるため hidden の外に置く -->
         <p class="visually-hidden" id="status" role="status"></p>
