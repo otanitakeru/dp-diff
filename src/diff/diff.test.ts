@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Costs,
   DEFAULT_COSTS,
-  MAX_CELLS,
+  MAX_TABLE_CELLS,
   type TokenOp,
   diffTokens,
 } from "./diff";
@@ -185,18 +185,19 @@ describe("diffTokens: 出力", () => {
 });
 
 describe("diffTokens: 大きさの上限とコストの検証", () => {
-  it(`表のセル数が ${MAX_CELLS} までなら計算する`, () => {
+  it(`表のセル数が ${MAX_TABLE_CELLS} までなら計算する`, () => {
     // (1999 + 1) × (1999 + 1) = 4,000,000
     const a = Array.from({ length: 1999 }, () => "x");
     expect(diffTokens(a, a).ok).toBe(true);
   });
 
-  it(`表のセル数が ${MAX_CELLS} を超えると計算しない`, () => {
+  it(`表のセル数が ${MAX_TABLE_CELLS} を超えると計算しない`, () => {
     const a = Array.from({ length: 2000 }, () => "x");
     expect(diffTokens(a, a)).toEqual({
       ok: false,
-      reason: "tooLarge",
+      reason: "charTable",
       cellCount: 2001 * 2001,
+      limit: MAX_TABLE_CELLS,
     });
   });
 

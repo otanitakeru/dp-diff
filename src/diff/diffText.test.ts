@@ -3,10 +3,10 @@ import {
   type Costs,
   DEFAULT_COSTS,
   type DiffOp,
-  MAX_CELLS,
+  MAX_TABLE_CELLS,
   diffTokens,
 } from "./diff";
-import { MIN_LINE_SIMILARITY, diffText } from "./diffText";
+import { MAX_TOTAL_CELLS, MIN_LINE_SIMILARITY, diffText } from "./diffText";
 
 function describeOps(ops: readonly DiffOp[]): string {
   return ops
@@ -231,19 +231,56 @@ describe("diffText: 距離が同じで一致数だけが違う経路", () => {
 });
 
 describe("diffText: 大きさの上限", () => {
-  it(`組ごとの文字の表のセル数の合計が ${MAX_CELLS} までなら計算する`, () => {
-    // (1000 + 1) × 2 行 と (998 + 1) × 2 行 で、1001 × 2 × 999 × 2 = 3,999,996
-    const result = diffText(lines(2, 1000, "x"), lines(2, 998, "y"));
-    expect(result.ok).toBe(true);
+  it(`いちばん長い行どうしの文字の表が ${MAX_TABLE_CELLS} セルまでなら計算する`, () => {
+    // (1999 + 1) × (1999 + 1) = 4,000,000
+    expect(diffText(lines(1, 1999, "x"), lines(1, 1999, "y")).ok).toBe(true);
   });
 
-  it(`組ごとの文字の表のセル数の合計が ${MAX_CELLS} を超えると計算しない`, () => {
-    // 1001 × 2 × 1000 × 2 = 4,004,000
-    expect(diffText(lines(2, 1000, "x"), lines(2, 999, "y"))).toEqual({
+  it(`いちばん長い行どうしの文字の表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
+    // 短い行が多くあっても、いちばん長い行どうしで数える
+    const a = `${lines(3, 5, "a")}\n${"x".repeat(2000)}`;
+    expect(diffText(a, lines(1, 1999, "y"))).toEqual({
       ok: false,
-      reason: "tooLarge",
-      cellCount: 1001 * 2 * 1000 * 2,
+      reason: "charTable",
+      cellCount: 2001 * 2000,
+      limit: MAX_TABLE_CELLS,
     });
+  });
+
+  it(`行どうしの表が ${MAX_TABLE_CELLS} セルまでなら計算する`, () => {
+    // (1999 + 1) × (1999 + 1) = 4,000,000。等しい行どうしなので、文字の表は作らない
+    expect(diffText(lines(1999, 1, "x"), lines(1999, 1, "x")).ok).toBe(true);
+  });
+
+  it(`行どうしの表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
+    expect(diffText(lines(2000, 1, "x"), lines(1999, 1, "x"))).toEqual({
+      ok: false,
+      reason: "lineTable",
+      cellCount: 2001 * 2000,
+      limit: MAX_TABLE_CELLS,
+    });
+  });
+
+  it(`組ごとの文字の表のセル数の合計が ${MAX_TOTAL_CELLS} までなら計算する`, () => {
+    // (999 + 1) × 100 行 と (999 + 1) × 1 行 で、100,000 × 1,000 = 100,000,000。
+    // 等しい行どうしなので文字の表は作らないが、合計には数える
+    expect(diffText(lines(100, 999, "x"), lines(1, 999, "x")).ok).toBe(true);
+  });
+
+  it(`組ごとの文字の表のセル数の合計が ${MAX_TOTAL_CELLS} を超えると計算しない`, () => {
+    // 100,000 × (1000 + 1) = 100,100,000
+    expect(diffText(lines(100, 999, "x"), lines(1, 1000, "x"))).toEqual({
+      ok: false,
+      reason: "totalCells",
+      cellCount: 100_000 * 1001,
+      limit: MAX_TOTAL_CELLS,
+    });
+  });
+
+  it("メモリの上限を、合計の上限より先に確かめる", () => {
+    // 20,000 字の1行どうしは、1組の文字の表（約4億セル）も合計も上限を超える
+    const long = "x".repeat(20_000);
+    expect(diffText(long, long)).toMatchObject({ reason: "charTable" });
   });
 });
 

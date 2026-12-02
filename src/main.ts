@@ -1,6 +1,7 @@
 import "./style.css";
-import { MAX_CELLS } from "./diff/diff";
-import { diffText } from "./diff/diffText";
+import type { TooLarge } from "./diff/diff";
+import type { TextDiffResult } from "./diff/diffText";
+import type { DiffRequest } from "./diffWorker";
 import { buildRows } from "./ui/diffRows";
 import { renderDiff } from "./ui/renderDiff";
 
@@ -20,18 +21,28 @@ const output = requireElement<HTMLDivElement>("#output");
 
 const numberFormat = new Intl.NumberFormat("ja-JP");
 
+const worker = new Worker(new URL("./diffWorker.ts", import.meta.url), {
+  type: "module",
+});
+
 /**
- * ボタンを押したときだけ計算する。長い入力では計算に時間がかかり、入力のたびに計算すると打つたびに止まるため。
- * 計算は同期で行う。その前に一度描画させ、「計算中…」と押せないボタンを見せる（押せない間の文言は style.css で切り替える）
+ * ボタンを押したときだけ計算する。長い入力では計算に数秒かかり、入力のたびに計算し直すと待たされ続けるため。
+ * 計算中はボタンを押せなくし、文言を「計算中…」にする（文言は style.css で切り替える）。
+ * そのため、計算は一度に1つだけ動く
  */
 async function compare(): Promise<void> {
   compareButton.disabled = true;
   status.textContent = "計算中…";
   error.textContent = "";
-  await nextPaint();
 
   try {
-    show(diffText(textA.value, textB.value));
+    show(await runDiff({ a: textA.value, b: textB.value }));
+  } catch (cause) {
+    status.textContent = "";
+    error.textContent = "差分の計算に失敗しました。";
+    hideResult();
+    // 原因を開発者ツールで追えるよう、画面に伝えたあとも投げ直す
+    throw cause;
   } finally {
     compareButton.disabled = false;
     // 押せなくした間にフォーカスが外れるので、続けて押し直せるよう戻す。スクロールは結果の側に任せる
@@ -39,12 +50,79 @@ async function compare(): Promise<void> {
   }
 }
 
-function show(diff: ReturnType<typeof diffText>): void {
+/** 待っている計算の依頼。計算は一度に1つだけなので、Worker から届く返事は常にこの依頼のもの */
+let pending: {
+  resolve: (result: TextDiffResult) => void;
+  reject: (reason: Error) => void;
+} | null = null;
+/** Worker が使えなくなった理由。読み込みの失敗は依頼の前にも起きるので、あとの依頼で伝えられるよう覚えておく */
+let workerFailure: Error | null = null;
+
+worker.addEventListener("message", (event: MessageEvent<TextDiffResult>) =>
+  settle((request) => request.resolve(event.data)),
+);
+worker.addEventListener("messageerror", () =>
+  fail(new Error("差分の計算の結果を受け取れませんでした")),
+);
+worker.addEventListener("error", (event) => {
+  // 読み込みの失敗で届くのは ErrorEvent ではなく、message を持たない
+  const detail = event instanceof ErrorEvent ? event.message : "";
+  fail(
+    new Error(
+      `差分の計算で失敗しました: ${detail || "Worker を読み込めませんでした"}`,
+    ),
+  );
+});
+
+function fail(reason: Error): void {
+  if (pending) settle((request) => request.reject(reason));
+  else workerFailure = reason;
+}
+
+function settle(finish: (request: NonNullable<typeof pending>) => void): void {
+  if (!pending) throw new Error("依頼していない計算の結果が届きました");
+  const request = pending;
+  pending = null;
+  finish(request);
+}
+
+/** Worker に計算させ、結果を待つ */
+function runDiff(request: DiffRequest): Promise<TextDiffResult> {
+  if (workerFailure) return Promise.reject(workerFailure);
+  return new Promise((resolve, reject) => {
+    pending = { resolve, reject };
+    worker.postMessage(request);
+  });
+}
+
+/** 超えた上限ごとの、何が大きすぎるかと、どう短くすればよいか */
+const TOO_LARGE_MESSAGES: Record<
+  TooLarge["reason"],
+  { what: string; table: string; fix: string }
+> = {
+  charTable: {
+    what: "行が長すぎる",
+    table: "いちばん長い行どうしの表",
+    fix: "長い行を短くするか、いくつかの行に分けてください。",
+  },
+  lineTable: {
+    what: "行が多すぎる",
+    table: "行どうしの表",
+    fix: "行の数を減らしてください。",
+  },
+  totalCells: {
+    what: "入力が長すぎる",
+    table: "比べる表の合計",
+    fix: "入力を短くしてください。",
+  },
+};
+
+function show(diff: TextDiffResult): void {
   if (!diff.ok) {
+    const { what, table, fix } = TOO_LARGE_MESSAGES[diff.reason];
     status.textContent = "";
-    error.textContent = `入力が長すぎるため計算できません（比べる表のマスが合計 ${numberFormat.format(diff.cellCount)} になり、上限の ${numberFormat.format(MAX_CELLS)} を超えています）。入力を短くしてください。`;
-    result.hidden = true;
-    output.replaceChildren();
+    error.textContent = `${what}ため計算できません（${table}が ${numberFormat.format(diff.cellCount)} マスになり、上限の ${numberFormat.format(diff.limit)} を超えています）。${fix}`;
+    hideResult();
     return;
   }
   const changed = diff.ops.filter((op) => op.kind !== "match").length;
@@ -58,11 +136,9 @@ function show(diff: ReturnType<typeof diffText>): void {
   result.scrollIntoView({ block: "start" });
 }
 
-/** 次の描画が終わるまで待つ。requestAnimationFrame は描画の直前に呼ばれるので、そのあとにもう一度処理を譲る */
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => setTimeout(resolve, 0));
-  });
+function hideResult(): void {
+  result.hidden = true;
+  output.replaceChildren();
 }
 
 compareButton.addEventListener("click", () => void compare());
