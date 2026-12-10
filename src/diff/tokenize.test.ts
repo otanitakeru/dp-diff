@@ -10,15 +10,15 @@ describe("splitLines", () => {
     expect(splitLines("ab\r\ncd\nef")).toEqual(["ab", "cd", "ef"]);
   });
 
-  it("末尾の改行のあとの空の行は数えない", () => {
-    expect(splitLines("ab\ncd\n")).toEqual(["ab", "cd"]);
-    expect(splitLines("ab\ncd\r\n")).toEqual(["ab", "cd"]);
+  it("末尾の改行のあとの空の行も数える", () => {
+    expect(splitLines("ab\ncd\n")).toEqual(["ab", "cd", ""]);
+    expect(splitLines("ab\ncd\r\n")).toEqual(["ab", "cd", ""]);
+    expect(splitLines("\n")).toEqual(["", ""]);
+    expect(splitLines("ab\n\n")).toEqual(["ab", "", ""]);
   });
 
-  it("途中や末尾以外の空の行は数える", () => {
+  it("途中の空の行も数える", () => {
     expect(splitLines("ab\n\ncd")).toEqual(["ab", "", "cd"]);
-    expect(splitLines("\n")).toEqual([""]);
-    expect(splitLines("ab\n\n")).toEqual(["ab", ""]);
   });
 
   it("空のテキストは 0 行", () => {

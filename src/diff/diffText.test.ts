@@ -180,6 +180,16 @@ describe("diffText: 行のコスト", () => {
     });
   });
 
+  it("末尾の改行の有無だけが違うと、空の行1つの挿入・削除になる", () => {
+    expect(describeOps(diffOk("a", "a\n").ops)).toBe("=a +");
+    expect(describeOps(diffOk("a\n", "a").ops)).toBe("=a -");
+    expect(describeOps(diffOk("a\n", "a\r\n").ops)).toBe("=a =");
+  });
+
+  it("空のテキストは 0 行なので、相手の空の行と一致にしない", () => {
+    expect(describeOps(diffOk("", "\n").ops)).toBe("+ +");
+  });
+
   it("どちらも空なら操作はない", () => {
     expect(diffOk("", "")).toEqual({
       ok: true,
@@ -209,12 +219,7 @@ describe("diffText: 距離が同じで一致数だけが違う経路", () => {
       for (const a of lists) {
         for (const b of lists) {
           const result = diffOk(a.join("\n"), b.join("\n"), costs);
-          // 末尾の空の行は数えない決まりなので、検算の側でも外す
-          const expected = bruteForce(
-            trimLastEmpty(a),
-            trimLastEmpty(b),
-            costs,
-          );
+          const expected = bruteForce(textLines(a), textLines(b), costs);
           const label = `${JSON.stringify(a)} → ${JSON.stringify(b)} ${JSON.stringify(costs)}`;
           expect(result.summary.distance, label).toBe(expected.distance);
           expect(charMatches(result), label).toBe(expected.matches);
@@ -254,6 +259,16 @@ describe("diffText: 大きさの上限", () => {
 
   it(`行どうしの表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
     expect(diffText(lines(2000, 1, "x"), lines(1999, 1, "x"))).toEqual({
+      ok: false,
+      reason: "lineTable",
+      cellCount: 2001 * 2000,
+      limit: MAX_TABLE_CELLS,
+    });
+  });
+
+  it("末尾の改行のあとの空の行も、行どうしの表の行数に入る", () => {
+    // 1999 行に末尾の改行を付けると 2000 行になり、上の例と同じ大きさになる
+    expect(diffText(lines(1999, 1, "x") + "\n", lines(1999, 1, "x"))).toEqual({
       ok: false,
       reason: "lineTable",
       cellCount: 2001 * 2000,
@@ -317,9 +332,7 @@ function lines(count: number, length: number, char: string): string {
   return Array.from({ length: count }, () => char.repeat(length)).join("\n");
 }
 
-function trimLastEmpty(list: string[]): string[] {
-  // join("\n") したテキストを行に分けると、最後の行が空なら数えない（1行だけの空の行も含む）
-  return list.length > 0 && list[list.length - 1] === ""
-    ? list.slice(0, -1)
-    : list;
+/** 行の列を join("\n") したテキストの行。空の行1つだけの列は空のテキストになり、0 行と数える */
+function textLines(list: string[]): string[] {
+  return list.length === 1 && list[0] === "" ? [] : list;
 }

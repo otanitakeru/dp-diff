@@ -3,9 +3,7 @@
 /** テキストを行の列に分ける */
 export function splitLines(text: string): string[] {
   if (text === "") return [];
-  const lines = text.split(/\r?\n/);
-  if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
+  return text.split(/\r?\n/);
 }
 
 /** 行を文字の列に分ける */
