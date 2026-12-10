@@ -128,12 +128,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 末尾の改行のあとの空の行と、空の欄（空の行1つだけ）には番号を付けない。
-   結果の表と同じ数え方（src/diff/tokenize.ts の splitLines）にするため */
-.editor-lines > div:last-child:empty::before {
-  content: none;
-}
-
 .field textarea:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 1px;

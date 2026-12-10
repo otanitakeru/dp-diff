@@ -1,5 +1,3 @@
-import { splitLines } from "./diff/tokenize";
-
 /** 行の並びを書き換えるときの、入れ替える範囲。start 行目から removed 行を除き、そこへ inserted を入れる */
 export interface LineChange {
   start: number;
@@ -36,8 +34,8 @@ export function changedRange(
  * 入力欄の上に、同じ大きさ・同じ文字の設定で1行ずつ div に分けた透明な写しを重ね、各 div の先頭に番号を付ける（style.css の .editor-lines）。
  * 折り返した行も、写しが同じ所で折り返すので、番号は1段目に並び、2段目以降には付かない。
  * 写しは入力の操作を受けず、スクロールだけを入力欄に合わせる。
- * 番号は結果の表と同じく splitLines の数え方にし、末尾の改行のあとの空の行と空の欄には付けない（style.css）。
- * 写しにはその行も置く。文字を打つ位置（カーソル）の行の高さを、入力欄とそろえるため
+ * 行は改行で区切り、空の欄の1行目と、末尾の改行のあとの空の行にも番号を付ける。
+ * どちらも文字を打つ位置（カーソル）がある行のため。結果の表の数え方（splitLines）は、この2つを行に数えない
  */
 export function attachLineNumbers(editor: HTMLElement): void {
   const textarea = editor.querySelector("textarea");
@@ -64,10 +62,9 @@ export function attachLineNumbers(editor: HTMLElement): void {
     }
     lines.insertBefore(rows, following);
     current = next;
-    // 空の欄でも1桁分は空けておく。最初の1文字で本文が右へずれないようにするため
     editor.style.setProperty(
       "--line-number-digits",
-      String(String(Math.max(1, splitLines(textarea.value).length)).length),
+      String(String(next.length).length),
     );
     lines.scrollTop = textarea.scrollTop;
   };
