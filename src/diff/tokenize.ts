@@ -2,7 +2,6 @@
 
 /** テキストを行の列に分ける */
 export function splitLines(text: string): string[] {
-  if (text === "") return [];
   return text.split(/\r?\n/);
 }
 

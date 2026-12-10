@@ -21,8 +21,8 @@ describe("splitLines", () => {
     expect(splitLines("ab\n\ncd")).toEqual(["ab", "", "cd"]);
   });
 
-  it("空のテキストは 0 行", () => {
-    expect(splitLines("")).toEqual([]);
+  it("空のテキストは空の行1つ", () => {
+    expect(splitLines("")).toEqual([""]);
   });
 });
 

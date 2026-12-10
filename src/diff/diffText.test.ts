@@ -186,19 +186,21 @@ describe("diffText: 行のコスト", () => {
     expect(describeOps(diffOk("a\n", "a\r\n").ops)).toBe("=a =");
   });
 
-  it("空のテキストは 0 行なので、相手の空の行と一致にしない", () => {
-    expect(describeOps(diffOk("", "\n").ops)).toBe("+ +");
+  it("空のテキストは空の行1つなので、相手の空の行と一致にする", () => {
+    expect(diffOk("", "\n").summary.counts).toEqual({
+      match: 1,
+      substitute: 0,
+      delete: 0,
+      insert: 1,
+    });
   });
 
-  it("どちらも空なら操作はない", () => {
-    expect(diffOk("", "")).toEqual({
-      ok: true,
-      ops: [],
-      inner: new Map(),
-      summary: {
-        distance: 0,
-        counts: { match: 0, substitute: 0, delete: 0, insert: 0 },
-      },
+  it("どちらも空なら、空の行どうしの一致1つになる", () => {
+    const result = diffOk("", "");
+    expect(describeOps(result.ops)).toBe("=");
+    expect(result.summary).toEqual({
+      distance: 0,
+      counts: { match: 1, substitute: 0, delete: 0, insert: 0 },
     });
   });
 });
@@ -332,7 +334,7 @@ function lines(count: number, length: number, char: string): string {
   return Array.from({ length: count }, () => char.repeat(length)).join("\n");
 }
 
-/** 行の列を join("\n") したテキストの行。空の行1つだけの列は空のテキストになり、0 行と数える */
+/** 行の列を join("\n") したテキストの行。0 行の列は空のテキストになり、空の行1つと数える */
 function textLines(list: string[]): string[] {
-  return list.length === 1 && list[0] === "" ? [] : list;
+  return list.length === 0 ? [""] : list;
 }

@@ -22,13 +22,6 @@ const SIDES = [
  * どちらを見せるかは style.css が画面の幅で決める。見せない方は display: none なので、読み上げにも出ない
  */
 export function renderDiff(rows: readonly Row[]): HTMLElement {
-  if (rows.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "diff-empty";
-    empty.textContent = "（どちらも空です）";
-    return empty;
-  }
-
   const view = document.createElement("div");
   // 行番号の列は、いちばん大きい行番号が収まるだけの幅にする。広く取ると、本文が字下げされたように見えるため。
   // 行が多いと引数の数に上限のある Math.max(...) は使えないので、reduce で求める
