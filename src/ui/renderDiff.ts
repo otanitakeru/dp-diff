@@ -115,14 +115,23 @@ function createTable(className: string, count: number): HTMLTableElement {
 function appendSide(
   tr: HTMLTableRowElement,
   side: RowSide | null,
-  numberClass?: string,
+  sideClass?: string,
 ): void {
+  if (!side) {
+    // 番号も本文もない行は空行に見えるので、この側に行がないことを斜線で示す（style.css の .diff-absent）。
+    // 番号と本文の列を1つのセルにまとめるのは、列の境目で斜線が途切れないようにするため
+    const absent = tr.insertCell();
+    absent.colSpan = 2;
+    absent.classList.add("diff-absent");
+    if (sideClass) absent.classList.add(sideClass);
+    return;
+  }
+
   const number = tr.insertCell();
   const text = tr.insertCell();
   number.classList.add("diff-number");
-  if (numberClass) number.classList.add(numberClass);
+  if (sideClass) number.classList.add(sideClass);
   text.className = "diff-text";
-  if (!side) return;
 
   number.textContent = String(side.lineNumber);
   for (const { kind, text: segmentText } of side.segments) {
