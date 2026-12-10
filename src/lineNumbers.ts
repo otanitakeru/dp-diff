@@ -34,8 +34,7 @@ export function changedRange(
  * 入力欄の上に、同じ大きさ・同じ文字の設定で1行ずつ div に分けた透明な写しを重ね、各 div の先頭に番号を付ける（style.css の .editor-lines）。
  * 折り返した行も、写しが同じ所で折り返すので、番号は1段目に並び、2段目以降には付かない。
  * 写しは入力の操作を受けず、スクロールだけを入力欄に合わせる。
- * 行は改行で区切り、空の欄の1行目と、末尾の改行のあとの空の行にも番号を付ける。
- * どちらも文字を打つ位置（カーソル）がある行のため。結果の表の数え方（splitLines）は、この2つを行に数えない
+ * 行は結果の表と同じく改行で区切り、空の欄の1行目と、末尾の改行のあとの空の行にも番号を付ける
  */
 export function attachLineNumbers(editor: HTMLElement): void {
   const textarea = editor.querySelector("textarea");
