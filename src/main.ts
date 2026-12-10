@@ -2,6 +2,7 @@ import "./style.css";
 import type { TooLarge } from "./diff/diff";
 import type { TextDiffResult } from "./diff/diffText";
 import { DiffCancelled, DiffRunner } from "./diffRunner";
+import { attachLineNumbers } from "./lineNumbers";
 import { buildRows } from "./ui/diffRows";
 import { renderDiff } from "./ui/renderDiff";
 
@@ -131,8 +132,10 @@ function syncHeights(textareas: readonly HTMLTextAreaElement[]): void {
       for (const { target } of entries) {
         if (!(target instanceof HTMLTextAreaElement)) continue;
         const height = target.offsetHeight;
+        // offsetTop は入れ物（.editor）からの位置で、上下に並んでも同じになるので、画面での位置で比べる
+        const top = target.getBoundingClientRect().top;
         for (const other of textareas) {
-          const sideBySide = other.offsetTop === target.offsetTop;
+          const sideBySide = other.getBoundingClientRect().top === top;
           if (other !== target && sideBySide && other.offsetHeight !== height)
             other.style.height = `${height}px`;
         }
@@ -143,3 +146,5 @@ function syncHeights(textareas: readonly HTMLTextAreaElement[]): void {
 }
 
 syncHeights([textA, textB]);
+for (const editor of document.querySelectorAll<HTMLElement>(".editor"))
+  attachLineNumbers(editor);

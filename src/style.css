@@ -62,18 +62,70 @@ body {
   gap: var(--space-m);
 }
 
+/* 入力欄（textarea）と、その上に重ねる行番号の層（.editor-lines。作りは src/lineNumbers.ts）。
+   層の中の行の写しが入力欄と同じ所で折り返すよう、大きさと文字の設定をそろえる。
+   左の余白は、いちばん大きい行番号の桁数（--line-number-digits）の幅に、両側の間を足したもの */
+.editor {
+  --line-number-digits: 1;
+  position: relative;
+}
+
+.field textarea,
+.editor-lines {
+  padding: var(--space-s);
+  padding-left: calc(
+    var(--line-number-digits) * 1ch + var(--space-s) + var(--space-s)
+  );
+  border: 1px solid var(--color-border);
+  font-family: var(--font-body);
+  font-size: var(--font-size-m);
+  line-height: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  /* スクロールバーが出たときに本文の幅が変わり、片方だけ折り返す所が変わらないよう、両方とも同じ幅を空けておく */
+  scrollbar-gutter: stable;
+}
+
 .field textarea {
   /* inline のままだと、行の高さの分のすき間が下にできるため */
   display: block;
   width: 100%;
   /* 1行1文を十数行並べても、スクロールせずに見渡せる高さ */
   min-height: 22rem;
-  padding: var(--space-s);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  font-family: var(--font-body);
-  font-size: var(--font-size-m);
   resize: vertical;
+}
+
+/* 入力欄の上にちょうど重ね、操作は下の入力欄に通す。ページを選んでコピーしたときに番号が混ざらないよう、選べなくする */
+.editor-lines {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-color: transparent;
+  pointer-events: none;
+  user-select: none;
+  counter-reset: line;
+}
+
+/* 行の写しは場所を取るだけで見せない。文字色を透明にするだけだと、ページ内検索で入力欄の文が二重に当たり、
+   ハイコントラスト表示では透明が無視されて見えてしまうため、visibility で隠す */
+.editor-lines > div {
+  position: relative;
+  /* 空の行も1行の高さにする。中身がないと高さが 0 になり、後の番号が上にずれるため */
+  min-height: 1lh;
+  visibility: hidden;
+  counter-increment: line;
+}
+
+/* 番号だけを見せる。見た目は結果の表の行番号（.diff-number）と同じ */
+.editor-lines > div::before {
+  content: counter(line);
+  position: absolute;
+  right: 100%;
+  padding-right: var(--space-s);
+  visibility: visible;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .field textarea:focus-visible {
