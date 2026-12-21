@@ -36,63 +36,71 @@ export function align(
 ): Alignment {
   const rows = lengthA + 1;
   const cols = lengthB + 1;
-  const cellCount = rows * cols;
 
-  // 距離と一致数の組をセルごとに持ち、(距離が小さい, 一致数が大きい) の辞書式順で比べる。
-  // 2つの値はどちらも経路に沿って足し合わせるだけなので、この順で各セルの最良を取れば全体でも最良になる
-  const distance = new Float64Array(cellCount);
-  const matches = new Int32Array(cellCount);
-  const from = new Uint8Array(cellCount);
+  // 距離と一致数の組をセルごとに求め、(距離が小さい, 一致数が大きい) の辞書式順で比べる。
+  // 2つの値はどちらも経路に沿って足し合わせるだけなので、この順で各セルの最良を取れば全体でも最良になる。
+  // セルの計算に使うのは同じ行と1つ上の行だけなので、距離と一致数は2行分だけを持ち、表の全体で持つのは from だけにする
+  // （表の全体で持つと1セルあたり 13 バイトになり、行の多い入力でメモリが足りなくなるため）
+  const from = new Uint8Array(rows * cols);
+  let aboveDistance = new Float64Array(cols);
+  let aboveMatches = new Int32Array(cols);
+  let distance = new Float64Array(cols);
+  let matches = new Int32Array(cols);
 
   // この関数の添字は、ループの範囲から常に表の中にある。
   // 最も内側のループで毎回範囲を確かめ直さないよう、非 null 表明（!）で済ませる
-  for (let i = 1; i < rows; i++) {
-    distance[i * cols] =
-      distance[(i - 1) * cols]! + costs.deleteDistance(i - 1);
-    from[i * cols] = FROM_DELETE;
-  }
   for (let j = 1; j < cols; j++) {
-    distance[j] = distance[j - 1]! + costs.insertDistance(j - 1);
+    aboveDistance[j] = aboveDistance[j - 1]! + costs.insertDistance(j - 1);
     from[j] = FROM_INSERT;
   }
 
   for (let i = 1; i < rows; i++) {
-    for (let j = 1; j < cols; j++) {
-      const cell = i * cols + j;
-      const diag = cell - cols - 1;
-      const up = cell - cols;
-      const left = cell - 1;
+    const rowStart = i * cols;
+    distance[0] = aboveDistance[0]! + costs.deleteDistance(i - 1);
+    matches[0] = 0;
+    from[rowStart] = FROM_DELETE;
 
+    for (let j = 1; j < cols; j++) {
       // 候補は 対角 → 削除 → 挿入 の順に見て、より良いときだけ置き換える。
       // 同点なら先に見たものが残り、たどるときにこの順で先に当たる経路になる
-      let bestDistance = distance[diag]! + costs.diagonalDistance(i - 1, j - 1);
-      let bestMatches = matches[diag]! + costs.diagonalMatches(i - 1, j - 1);
+      let bestDistance =
+        aboveDistance[j - 1]! + costs.diagonalDistance(i - 1, j - 1);
+      let bestMatches =
+        aboveMatches[j - 1]! + costs.diagonalMatches(i - 1, j - 1);
       let bestFrom = FROM_DIAGONAL;
 
-      const deleteDistance = distance[up]! + costs.deleteDistance(i - 1);
-      if (isBetter(deleteDistance, matches[up]!, bestDistance, bestMatches)) {
+      const deleteDistance = aboveDistance[j]! + costs.deleteDistance(i - 1);
+      if (
+        isBetter(deleteDistance, aboveMatches[j]!, bestDistance, bestMatches)
+      ) {
         bestDistance = deleteDistance;
-        bestMatches = matches[up]!;
+        bestMatches = aboveMatches[j]!;
         bestFrom = FROM_DELETE;
       }
 
-      const insertDistance = distance[left]! + costs.insertDistance(j - 1);
-      if (isBetter(insertDistance, matches[left]!, bestDistance, bestMatches)) {
+      const insertDistance = distance[j - 1]! + costs.insertDistance(j - 1);
+      if (
+        isBetter(insertDistance, matches[j - 1]!, bestDistance, bestMatches)
+      ) {
         bestDistance = insertDistance;
-        bestMatches = matches[left]!;
+        bestMatches = matches[j - 1]!;
         bestFrom = FROM_INSERT;
       }
 
-      distance[cell] = bestDistance;
-      matches[cell] = bestMatches;
-      from[cell] = bestFrom;
+      distance[j] = bestDistance;
+      matches[j] = bestMatches;
+      from[rowStart + j] = bestFrom;
     }
+
+    [aboveDistance, distance] = [distance, aboveDistance];
+    [aboveMatches, matches] = [matches, aboveMatches];
   }
 
+  // 行を終えるたびに入れ替えるので、最後に計算した行は above の側にある
   return {
     steps: traceBack(from, rows, cols),
-    distance: distance[cellCount - 1]!,
-    matches: matches[cellCount - 1]!,
+    distance: aboveDistance[cols - 1]!,
+    matches: aboveMatches[cols - 1]!,
   };
 }
 

@@ -3,10 +3,14 @@ import {
   type Costs,
   DEFAULT_COSTS,
   type DiffOp,
-  MAX_TABLE_CELLS,
+  MAX_CHAR_TABLE_CELLS,
   diffTokens,
 } from "./diff";
-import { MIN_LINE_SIMILARITY, diffText } from "./diffText";
+import {
+  MAX_LINE_TABLE_CELLS,
+  MIN_LINE_SIMILARITY,
+  diffText,
+} from "./diffText";
 
 function describeOps(ops: readonly DiffOp[]): string {
   return ops
@@ -238,43 +242,48 @@ describe("diffText: 距離が同じで一致数だけが違う経路", () => {
 });
 
 describe("diffText: 大きさの上限", () => {
-  it(`いちばん長い行どうしの文字の表が ${MAX_TABLE_CELLS} セルまでなら計算する`, () => {
+  it(`いちばん長い行どうしの文字の表が ${MAX_CHAR_TABLE_CELLS} セルまでなら計算する`, () => {
     // (1999 + 1) × (1999 + 1) = 4,000,000
     expect(diffText(lines(1, 1999, "x"), lines(1, 1999, "y")).ok).toBe(true);
   });
 
-  it(`いちばん長い行どうしの文字の表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
+  it(`いちばん長い行どうしの文字の表が ${MAX_CHAR_TABLE_CELLS} セルを超えると計算しない`, () => {
     // 短い行が多くあっても、いちばん長い行どうしで数える
     const a = `${lines(3, 5, "a")}\n${"x".repeat(2000)}`;
     expect(diffText(a, lines(1, 1999, "y"))).toEqual({
       ok: false,
       reason: "charTable",
       cellCount: 2001 * 2000,
-      limit: MAX_TABLE_CELLS,
+      limit: MAX_CHAR_TABLE_CELLS,
     });
   });
 
-  it(`行どうしの表が ${MAX_TABLE_CELLS} セルまでなら計算する`, () => {
-    // (1999 + 1) × (1999 + 1) = 4,000,000。等しい行どうしなので、文字の表は作らない
-    expect(diffText(lines(1999, 1, "x"), lines(1999, 1, "x")).ok).toBe(true);
-  });
+  // 上限ちょうどの大きさの表を実際に作るので、手元でも2秒近くかかる。遅い環境で既定の5秒を超えないよう、時間を長く取る
+  it(
+    `行どうしの表が ${MAX_LINE_TABLE_CELLS} セルまでなら計算する`,
+    { timeout: 30_000 },
+    () => {
+      // (5999 + 1) × (5999 + 1) = 36,000,000。等しい行どうしなので、文字の表は作らない
+      expect(diffText(lines(5999, 1, "x"), lines(5999, 1, "x")).ok).toBe(true);
+    },
+  );
 
-  it(`行どうしの表が ${MAX_TABLE_CELLS} セルを超えると計算しない`, () => {
-    expect(diffText(lines(2000, 1, "x"), lines(1999, 1, "x"))).toEqual({
+  it(`行どうしの表が ${MAX_LINE_TABLE_CELLS} セルを超えると計算しない`, () => {
+    expect(diffText(lines(6000, 1, "x"), lines(5999, 1, "x"))).toEqual({
       ok: false,
       reason: "lineTable",
-      cellCount: 2001 * 2000,
-      limit: MAX_TABLE_CELLS,
+      cellCount: 6001 * 6000,
+      limit: MAX_LINE_TABLE_CELLS,
     });
   });
 
   it("末尾の改行のあとの空の行も、行どうしの表の行数に入る", () => {
-    // 1999 行に末尾の改行を付けると 2000 行になり、上の例と同じ大きさになる
-    expect(diffText(lines(1999, 1, "x") + "\n", lines(1999, 1, "x"))).toEqual({
+    // 5999 行に末尾の改行を付けると 6000 行になり、上の例と同じ大きさになる
+    expect(diffText(lines(5999, 1, "x") + "\n", lines(5999, 1, "x"))).toEqual({
       ok: false,
       reason: "lineTable",
-      cellCount: 2001 * 2000,
-      limit: MAX_TABLE_CELLS,
+      cellCount: 6001 * 6000,
+      limit: MAX_LINE_TABLE_CELLS,
     });
   });
 
@@ -285,8 +294,8 @@ describe("diffText: 大きさの上限", () => {
   });
 
   it("両方の上限を超えたときは、1組の文字の表の上限を伝える", () => {
-    const a = `${lines(2000, 1, "a")}\n${"x".repeat(2000)}`;
-    const b = `${lines(1998, 1, "b")}\n${"y".repeat(1999)}`;
+    const a = `${lines(6000, 1, "a")}\n${"x".repeat(2000)}`;
+    const b = `${lines(5998, 1, "b")}\n${"y".repeat(1999)}`;
     expect(diffText(a, b)).toMatchObject({ reason: "charTable" });
   });
 });
