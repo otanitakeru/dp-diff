@@ -9,10 +9,10 @@ export interface Costs {
 export const DEFAULT_COSTS: Costs = { delete: 1, insert: 1 };
 
 /**
- * 1つの DP 表のセル数の上限。表は1セルあたり十数バイトのメモリを使うので、これで一度に持つメモリを抑える。
+ * 文字どうしを比べる1つの DP 表のセル数の上限。これで一度に持つメモリを抑える。
  * 決まりは docs/algorithm.md の「大きさの上限」
  */
-export const MAX_TABLE_CELLS = 4_000_000;
+export const MAX_CHAR_TABLE_CELLS = 4_000_000;
 
 /**
  * 上限を超えたため計算しなかったときの結果。
@@ -56,12 +56,12 @@ export function diffTokens(
 ): DiffResult {
   assertValidCosts(costs);
   const cellCount = (a.length + 1) * (b.length + 1);
-  if (cellCount > MAX_TABLE_CELLS)
+  if (cellCount > MAX_CHAR_TABLE_CELLS)
     return {
       ok: false,
       reason: "charTable",
       cellCount,
-      limit: MAX_TABLE_CELLS,
+      limit: MAX_CHAR_TABLE_CELLS,
     };
 
   const alignment = align(a.length, b.length, charStepCosts(a, b, costs));
